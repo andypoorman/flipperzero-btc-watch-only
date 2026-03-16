@@ -1,12 +1,15 @@
-# WOWL
+# Bitcoin Receive Only
 
-**Watch-Only Wallet for Flipper Zero**
+**Receive-only Bitcoin address viewer for Flipper Zero**
 
-WOWL is a read-only Bitcoin companion app for Flipper Zero.
+Bitcoin Receive Only is a read-only Bitcoin receive companion app for Flipper Zero.
 
 It imports an extended public key (`xpub`, `zpub`, `tpub`, `vpub`) or a simple single-sig descriptor, derives receive addresses on-device, and displays them as text and QR codes.
 
 It **never** handles seed phrases, mnemonics, private keys, or signing.
+
+It is **not** a hardware wallet.
+It is a receive-only utility designed to keep private material off the Flipper entirely.
 
 This project is intentionally phased. After each phase, a human must test it on a real Flipper Zero before moving on. There is no assumption of a good enough emulator for final validation.
 
@@ -15,8 +18,8 @@ This project is intentionally phased. After each phase, a human must test it on 
 ## Project status
 
 - [x] Phase 0 - Environment and project scaffold
-- [ ] Phase 1 - QR feasibility spike
-- [ ] Phase 2 - Minimal tracer flow: load file -> display text -> display QR
+- [x] Phase 1 - QR feasibility spike
+- [x] Phase 2 - Minimal tracer flow: load file -> display text -> display QR
 - [ ] Phase 3 - App shell and navigation
 - [ ] Phase 4 - Storage and import plumbing
 - [ ] Phase 5 - Xpub parsing and validation
@@ -67,7 +70,7 @@ If this phase fails, do **not** continue building derivation or wallet logic unt
 - Derive receive addresses without private keys.
 - Show addresses on Flipper Zero as text and QR.
 - Support a simple menu-driven UX.
-- Keep all wallet logic strictly watch-only.
+- Keep all receive logic strictly read-only.
 
 ### Non-goals for v1
 - No seed phrase import.
@@ -83,8 +86,9 @@ If this phase fails, do **not** continue building derivation or wallet logic unt
 ## Security model
 
 ### What this app is
-- A **read-only** Bitcoin address viewer and receive companion.
+- A **receive-only** Bitcoin address viewer and companion.
 - A convenience tool for generating receive addresses from public wallet data.
+- A deliberately narrower and safer tool than a signing wallet.
 
 ### What this app is not
 - Not a hardware wallet.
@@ -92,17 +96,23 @@ If this phase fails, do **not** continue building derivation or wallet logic unt
 - Not a vault.
 - Not safe storage for seeds or private keys.
 
+### Why this is safer
+- There is no spend path on-device.
+- There is no signing flow on-device.
+- There is no reason to place secret key material on the Flipper.
+- The trust model is easier to explain and easier to audit.
+
 ### Security assumptions
 - Imported xpubs are **privacy-sensitive**.
 - Anyone with the xpub can derive wallet addresses for that account and observe balances and activity.
-- Anyone with a seed or private key can spend funds. WOWL must never accept or store those.
+- Anyone with a seed or private key can spend funds. Bitcoin Receive Only must never accept or store those.
 
 ### Rules
 - Never implement mnemonic import in this project.
 - Never implement signing in this project.
 - Never ask the user for a private key.
 - Never store secret material on the Flipper.
-- Treat this as a watch-only utility only.
+- Treat this as a receive-only utility only.
 
 ---
 
@@ -166,6 +176,20 @@ That said, this is still embedded work:
 
 ---
 
+## Who this is for
+
+- People who already have a Bitcoin wallet and only want a dedicated receive display on Flipper Zero.
+- People who want public-data-only receive workflows on-device.
+- People who want to receive bitcoin on their Flipper without carrying private keys that could be used to drain funds if the device is lost or stolen.
+- People who prefer a narrower tool over a full wallet with signing or seed handling.
+
+### Who this is not for
+- People looking for a hardware wallet.
+- People looking for transaction signing on the Flipper.
+- People who want seed phrase import or private key storage.
+
+---
+
 ## UX / menu design
 
 ### Home
@@ -175,7 +199,7 @@ That said, this is still embedded work:
 - About
 
 ### Wallets
-List all saved watch-only wallets.
+List all saved receive-only wallet entries.
 
 Selecting a wallet opens:
 - Receive Address
@@ -222,8 +246,8 @@ Import options:
 
 ### About
 - Version
-- Warning that this is watch-only
-- Warning that xpubs are privacy-sensitive
+- Warning that this is receive-only
+- Warning that xpubs are privacy-sensitive because anyone with the xpub can derive the wallet's receive addresses and more easily track balances and activity
 
 ---
 
@@ -232,15 +256,15 @@ Import options:
 Suggested storage root:
 
 ```text
-/apps_data/watchonly/
+/apps_data/bitcoin_receive_only/
 ```
 
 Suggested files:
 
 ```text
-/apps_data/watchonly/wallets.json
-/apps_data/watchonly/inbox/
-/apps_data/watchonly/balances/
+/apps_data/bitcoin_receive_only/wallets.json
+/apps_data/bitcoin_receive_only/inbox/
+/apps_data/bitcoin_receive_only/balances/
 ```
 
 ### `wallets.json`
@@ -390,7 +414,7 @@ Mitigation:
 - Test on real hardware every phase.
 
 ### 5. Privacy misunderstanding risk
-Users may confuse watch-only with safe-to-share.
+Users may confuse receive-only with safe-to-share.
 
 Mitigation:
 - Put warnings in README and UI.
@@ -451,17 +475,17 @@ Record the exact versions used once Phase 0 succeeds. At minimum capture:
 
 ### Example setup commands
 ```bash
-docker build -t wowl-phase0 .
-docker run --rm -it -v "$PWD:/workspace" -w /workspace wowl-phase0
+docker build -t bitcoin-receive-only-dev .
+docker run --rm -it -v "$PWD:/workspace" -w /workspace bitcoin-receive-only-dev
 ```
 
 ### Generate the Rust project inside Docker
 ```bash
 mkdir -p app
 docker run --rm -it -v "$PWD:/workspace" -w /workspace \
-  wowl-phase0 cargo generate \
+  bitcoin-receive-only-dev cargo generate \
   --git https://github.com/flipperzero-rs/flipperzero-template.git \
-  --name wowl \
+  --name bitcoin_receive_only \
   --destination app \
   --init
 ```
@@ -469,13 +493,13 @@ docker run --rm -it -v "$PWD:/workspace" -w /workspace \
 ### Build inside Docker
 ```bash
 docker run --rm -it -v "$PWD:/workspace" -w /workspace \
-  wowl-phase0 bash -lc 'cd app && cargo build'
+  bitcoin-receive-only-dev bash -lc 'cd app && cargo build'
 ```
 
 ### Release build inside Docker
 ```bash
 docker run --rm -it -v "$PWD:/workspace" -w /workspace \
-  wowl-phase0 bash -lc 'cd app && cargo build --release'
+  bitcoin-receive-only-dev bash -lc 'cd app && cargo build --release'
 ```
 
 ### Optional Make targets
@@ -658,7 +682,7 @@ Files added or changed:
 - app/
 
 Validated versions:
-- Docker image: wowl-phase0 sha256:456200d664554ad3c71e74803c09ec3059ee5dd40079b7f2363f2a870ab53efa
+- Docker image: bitcoin-receive-only-dev sha256:456200d664554ad3c71e74803c09ec3059ee5dd40079b7f2363f2a870ab53efa
 - Docker image size: 401024926 bytes
 - Docker base image: debian:bookworm-slim
 - Outer container Rust nightly: nightly-2026-03-10
@@ -669,11 +693,11 @@ Validated versions:
 - Generated Flipper crates: flipperzero / flipperzero-sys / flipperzero-rt = 0.16.0
 
 Artifacts:
-- Debug .fap: app/target/thumbv7em-none-eabihf/debug/wowl.fap
-- Release .fap: app/target/thumbv7em-none-eabihf/release/wowl.fap
+- Debug .fap: app/target/thumbv7em-none-eabihf/debug/bitcoin_receive_only.fap
+- Release .fap: app/target/thumbv7em-none-eabihf/release/bitcoin_receive_only.fap
 
 Validation steps run:
-- docker build -t wowl-phase0 .
+- docker build -t bitcoin-receive-only-dev .
 - cargo generate inside the container into /workspace/app with --init
 - cargo build in /workspace/app
 - cargo build --release in /workspace/app
@@ -715,19 +739,58 @@ This is the first real go / no-go checkpoint for the project.
 - Explicit go / no-go decision
 
 ### Human Test Checklist
-- [ ] iPhone camera scans address-only QR
+- [x] iPhone camera scans address-only QR
 - [ ] Android camera scans address-only QR
-- [ ] At least one wallet app scans address-only QR
-- [ ] Bech32 address QR is practical to scan
-- [ ] Indoor lighting test passes
-- [ ] Normal holding distance test passes
-- [ ] README updated with scan results
-- [ ] Go / no-go decision recorded
+- [x] At least one wallet app scans address-only QR
+- [x] Bech32 address QR is practical to scan
+- [x] Indoor lighting test passes
+- [x] Normal holding distance test passes
+- [x] README updated with scan results
+- [x] Go / no-go decision recorded
 
 ### Notes after completion
 ```text
-TODO: record actual scan behavior here
+Summary:
+- Built a direct Phase 1 QR spike with real on-device screen switching.
+- Started with text-only navigation to isolate a runtime crash.
+- Reintroduced QR in controlled steps: single address QR, zoom mode, then BIP21 QR.
+- Fixed a Flipper reboot caused by QR buffer stack usage by moving encoder buffers off the callback stack.
+- Added QR zoom mode on OK and tuned BIP21 QR error correction so zoom meaningfully increased size.
+
+Files added or changed:
+- app/src/main.rs
+- app/src/lib.rs
+- app/Cargo.toml
+- Makefile
+- README.md
+
+Human hardware test results:
+- Device: Flipper Zero
+- Camera/app tested: iPhone camera
+- Wallet app tested: Coinbase
+- Address-only bech32 QR displayed and scanned successfully.
+- BIP21 QR also scanned successfully after lowering QR error correction and keeping zoom available.
+- Zoom mode made the QR materially larger and improved scan usability.
+- iPhone camera identified plain address-only QR as text/search, which is expected for a raw address payload.
+- Wallet apps still recognized the scanned payload as a Bitcoin receive address.
+
+Observed issues during implementation:
+- Early QR builds caused Flipper reboot with an MPU fault or stack overflow when entering/leaving QR screens.
+- Root cause was consistent with stack pressure in QR generation/rendering.
+- Fix: move QR scratch buffers off the GUI callback stack and keep QR rendering isolated.
+
+Practical conclusion:
+- Plain address-only QR is viable and practical on the Flipper Zero screen.
+- BIP21 URI QR also appears practical on this hardware after sizing/tuning adjustments.
+- Zoom mode is worth keeping because it clearly improves scan presentation.
+
 GO / NO-GO:
+- GO
+- Proceed to later phases. QR display is not a blocker for the project.
+
+Remaining gaps before calling Phase 1 universally complete:
+- Android camera testing is still unchecked in the checklist.
+- Additional wallet-app testing would still be useful, but the main QR feasibility question is answered.
 ```
 
 ---
@@ -745,7 +808,7 @@ This phase is intentionally ugly if necessary. It exists to remove uncertainty, 
 
 ### Tasks
 - Create a `tracer.rs` path or equivalent stripped-down mode.
-- Load a text file from `/apps_data/watchonly/inbox/`.
+- Load a text file from `/apps_data/bitcoin_receive_only/inbox/`.
 - Display the raw file contents or a truncated preview on-screen.
 - Load a known address from file and render it as a QR.
 - Optionally load a raw xpub from file and display part of it as text only.
@@ -757,15 +820,43 @@ This phase is intentionally ugly if necessary. It exists to remove uncertainty, 
 - Confidence that file loading is not a blocker
 
 ### Human Test Checklist
-- [ ] App can read a file from SD
-- [ ] File contents appear on screen
-- [ ] Known address from file can render as QR
-- [ ] QR still scans reliably when payload comes from file instead of hardcoded text
-- [ ] README updated with test notes
+- [x] App can read a file from SD
+- [x] File contents appear on screen
+- [x] Known address from file can render as QR
+- [x] QR still scans reliably when payload comes from file instead of hardcoded text
+- [x] README updated with test notes
 
 ### Notes after completion
 ```text
-TODO: fill in when phase is complete
+Summary:
+- Replaced the Phase 1 hardcoded QR flow with a minimal tracer that loads from SD.
+- The tracer reads `/ext/apps_data/bitcoin_receive_only/inbox/tracer.txt` at startup and on OK reload.
+- The first non-empty line is treated as the payload for text and QR screens.
+- The file preview screen intentionally truncates lines to fit the Flipper display width.
+- The payload text screen shows the full payload across multiple on-screen lines.
+
+Files added or changed:
+- app/src/main.rs
+- app/src/lib.rs
+- app/Cargo.toml
+- Makefile
+- README.md
+
+Human hardware test results:
+- Date: 2026-03-16
+- Device: Flipper Zero
+- Input file: `/ext/apps_data/bitcoin_receive_only/inbox/tracer.txt`
+- Test payload: known-good Bitcoin address on line 1
+- The app successfully read the tracer file from SD.
+- The preview screen displayed the file contents in truncated form, as expected for the screen width.
+- The payload text screen displayed the full address across multiple lines.
+- The payload QR screen rendered from the SD-loaded address and scanned successfully.
+- This confirms QR reliability is preserved when the payload comes from file instead of a hardcoded string.
+
+Practical conclusion:
+- SD file loading is not a blocker.
+- The minimal file -> text -> QR path works on-device.
+- Proceed to Phase 3.
 ```
 
 ---
@@ -807,10 +898,10 @@ TODO: fill in when phase is complete
 Read and write wallet metadata on SD card.
 
 ### Tasks
-- Create `/apps_data/watchonly/` if missing
+- Create `/apps_data/bitcoin_receive_only/` if missing
 - Load `wallets.json`
 - Save `wallets.json`
-- Scan `/apps_data/watchonly/inbox/`
+- Scan `/apps_data/bitcoin_receive_only/inbox/`
 - Parse basic plain-text import files
 - Add placeholder wallet entry from imported file
 - Persist per-address "mark used" state
@@ -985,7 +1076,7 @@ TODO: fill in when phase is complete
 ## Phase 10 - Optional companion features
 
 ### Goal
-Add only after core watch-only behavior is stable.
+Add only after core receive-only behavior is stable.
 
 ### Options
 - BLE paste/import
