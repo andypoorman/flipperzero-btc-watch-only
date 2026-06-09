@@ -29,6 +29,9 @@ manifest!(
     app_version = 1,
     has_icon = true,
     icon = "rustacean-10x10.icon",
+    // Default is 2 KiB; secp256k1 point math plus HMAC-SHA512 needs more
+    // headroom on the main thread.
+    stack_size = 8192,
 );
 
 entry!(main);
@@ -148,7 +151,7 @@ fn main(_args: Option<&CStr>) -> i32 {
 }
 
 fn reload_tracer_data() {
-    let next = match storage::read_to_string(TRACER_PATH) {
+    let mut next = match storage::read_to_string(TRACER_PATH) {
         Ok(contents) => {
             info!("loaded tracer file bytes={}", contents.len());
             TracerData::from_bytes(contents.to_bytes())
@@ -161,6 +164,8 @@ fn reload_tracer_data() {
             }
         }
     };
+
+    next.apply_xpub_derivation();
 
     unsafe {
         *TRACER_DATA.0.get() = next;

@@ -1,5 +1,11 @@
 #![no_std]
 
+pub mod address;
+pub mod base58;
+pub mod bech32;
+pub mod bip32;
+pub mod hashes;
+
 use core::ffi::c_char;
 use core::str;
 
@@ -27,6 +33,7 @@ pub enum LoadStatus {
     EmptyFile,
     PayloadTooLong,
     IoError,
+    XpubInvalid,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,6 +171,32 @@ impl TracerData {
         }
 
         data
+    }
+
+        /// When the loaded payload is an extended public key, derives the first
+    /// BIP84 receive address (chain 0, index 0) and makes it the payload.
+    /// Exercises parse -> CKDpub -> hash160 -> bech32 on real hardware.
+    pub fn apply_xpub_derivation(&mut self) {
+        if self.status != LoadStatus::Ready || self.payload_kind != PayloadKind::Xpub {
+            return;
+        }
+
+        match bip32::ExtendedPubKey::parse_str(self.payload.as_str())
+            .and_then(|account| account.derive_child(0))
+            .and_then(|external| external.derive_child(0))
+        {
+            Ok(child) => {
+                let derived = address::p2wpkh(&child.public_key, child.network);
+                self.payload.set_str(derived.as_str());
+                self.payload_kind = PayloadKind::Address;
+            }
+            Err(_) => {
+                self.status = LoadStatus::XpubInvalid;
+                self.preview[0].set_str("Xpub rejected");
+                self.preview[1].set_str("Bad key or checksum");
+                self.preview[2].set_str("Check import file");
+            }
+        }
     }
 
     pub fn fill_payload_lines(

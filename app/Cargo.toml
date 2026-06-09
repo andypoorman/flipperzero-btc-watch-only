@@ -17,6 +17,12 @@ bench = false
 test = false
 
 [dependencies]
+# Pure-Rust, no_std, no-alloc crypto. This app only ever handles public
+# data, so constant-time guarantees are a bonus, not a requirement.
+k256 = { version = "0.13", default-features = false, features = ["arithmetic"] }
+sha2 = { version = "0.10", default-features = false }
+ripemd = { version = "0.1", default-features = false }
+hmac = { version = "0.12", default-features = false }
 
 [target.'cfg(target_os = "none")'.dependencies]
 flipperzero = { version = "0.16.0" }
