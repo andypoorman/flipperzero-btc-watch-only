@@ -20,14 +20,22 @@ This project is intentionally phased. After each phase, a human must test it on 
 - [x] Phase 0 - Environment and project scaffold
 - [x] Phase 1 - QR feasibility spike
 - [x] Phase 2 - Minimal tracer flow: load file -> display text -> display QR
-- [ ] Phase 3 - App shell and navigation
-- [ ] Phase 4 - Storage and import plumbing
-- [ ] Phase 5 - Xpub parsing and validation
-- [ ] Phase 6 - BIP32 public derivation
-- [ ] Phase 7 - Bitcoin address encoding
-- [ ] Phase 8 - End-to-end receive flow
-- [ ] Phase 9 - Hardening and cleanup
+- [ ] Phase 3 - App shell and navigation *(code complete - on-device test pending)*
+- [ ] Phase 4 - Storage and import plumbing *(code complete - on-device test pending)*
+- [ ] Phase 5 - Xpub parsing and validation *(code complete, vector-tested - on-device test pending)*
+- [ ] Phase 6 - BIP32 public derivation *(code complete, vector-tested - on-device test pending)*
+- [ ] Phase 7 - Bitcoin address encoding *(code complete, vector-tested - on-device test pending)*
+- [ ] Phase 8 - End-to-end receive flow *(code complete - on-device test pending)*
+- [ ] Phase 9 - Hardening and cleanup *(mostly complete - PIN deferred, on-device test pending)*
 - [ ] Phase 10 - Optional companion features
+
+Phases 3-9 were implemented in one combined pass (2026-06-09) with the
+owner's approval, deviating from strict phase-by-phase ordering. The
+correctness-critical work (parsing, derivation, encoding) is verified by
+host-run tests against official BIP32/BIP84/BIP173 vectors on every build.
+The single consolidated hardware session that closes these phases is
+documented in [docs/test-notes.md](docs/test-notes.md). No phase checkbox
+above gets ticked until that session passes on a real Flipper Zero.
 
 When a phase is completed, update this README by:
 1. Marking the phase complete.
@@ -253,75 +261,75 @@ Import options:
 
 ## Data model
 
-Suggested storage root:
+Storage root (auto-created on first launch):
 
 ```text
 /apps_data/bitcoin_receive_only/
+/apps_data/bitcoin_receive_only/wallets.txt
+/apps_data/bitcoin_receive_only/inbox/
 ```
 
-Suggested files:
+### `wallets.txt` (implemented format)
+
+Phase 4 took this README's standing offer to drop JSON: the store is a
+line-based `key=value` format that parses with zero heap allocation and
+is trivially human-auditable on the SD card.
 
 ```text
-/apps_data/bitcoin_receive_only/wallets.json
-/apps_data/bitcoin_receive_only/inbox/
-/apps_data/bitcoin_receive_only/balances/
+# bitcoin_receive_only wallets
+version=1
+hide_xpub=1
+[wallet]
+label=Cold HODL
+xpub=zpub6...
+account=0
+next_index=3
+used=0,1,5
 ```
 
-### `wallets.json`
-```json
-{
-  "version": 1,
-  "wallets": [
-    {
-      "id": "c9c2c4a8",
-      "label": "Cold HODL",
-      "xpub": "zpub6...",
-      "descriptor": null,
-      "purpose": 84,
-      "coin_type": 0,
-      "account": 0,
-      "network": "mainnet",
-      "next_index": 0,
-      "gap_limit": 20,
-      "hide_xpub": true,
-      "used_indices": [],
-      "last_scanned_at": null
-    }
-  ]
-}
-```
+- `used` is the persisted backing for the UI's "Mark used" action
+  (tracked for indices 0-127).
+- `hide_xpub` is the global Settings toggle.
+- Network, script type, and derivation metadata are re-derived from the
+  xpub itself on every load; corrupt or invalid wallet blocks are skipped
+  with a notice rather than wedging the app.
+- Limits: 8 wallets, 20-char labels, next_index <= 999999.
 
-`used_indices` is the persisted backing field for the UI's "Mark used" action.
-`last_scanned_at` is optional metadata and can remain `null` in v1.
+### Accepted import formats (implemented)
 
-If JSON proves too heavy or awkward under `no_std`, replace it in Phase 4 with a simpler line-based or binary format.
-Do not keep JSON solely because it appears in this README.
-
-### Accepted import formats
+Drop a `.txt` file in the inbox folder. The first line without an `=` is
+the key; optional `label=` and `account=` lines may appear anywhere;
+`#` lines are comments.
 
 #### Plain text
 ```text
 zpub6...
 ```
 
-#### JSON
-```json
-{
-  "label": "Cold HODL",
-  "xpub": "zpub6...",
-  "purpose": 84,
-  "account": 0,
-  "network": "mainnet"
-}
+#### Plain text with metadata
+```text
+# my cold wallet
+label=Cold HODL
+zpub6...
+account=0
 ```
+
+Import rules:
+- `xpub`/`zpub` (and `tpub`/`vpub` testnet) accepted; private keys
+  (`xprv`/`zprv`) and wrapped-segwit keys (`ypub`/`upub`) are refused
+  with an explanation.
+- v1 derives BIP84 P2WPKH only. A generic `xpub`/`tpub` is treated as a
+  BIP84 account key and Wallet Info shows "BIP84 assumed".
+- `account=` is display metadata; when absent it is read from the key's
+  own child number (account-level keys carry it).
+- Files over 2 KB are refused before reading.
 
 #### Optional descriptor later
 ```text
 wpkh([73c5da0a/84h/0h/0h]xpub6.../0/*)
 ```
 
-This example is schematic.
-Descriptor support is later work and should not block early xpub-only phases.
+Descriptor support remains future (v1.1+) work.
 
 ---
 
@@ -453,6 +461,11 @@ No phase is done until:
 
 Each phase below includes a **Human Test Checklist**. Do not skip it.
 
+For the combined Phases 3-9 implementation pass, the per-phase checklists
+are consolidated into one ordered on-device session:
+**[docs/test-notes.md](docs/test-notes.md)**. Completing that session (and
+recording results in the phase notes) is what closes Phases 3-9.
+
 ---
 
 ## Development setup
@@ -472,6 +485,23 @@ Record the exact versions used once Phase 0 succeeds. At minimum capture:
 - Template repository URL
 - Template commit or tag
 - Flipper-specific crate versions
+
+### Pinned versions (as of the Phase 3-9 pass, 2026-06-09)
+
+- Rust toolchain: `nightly-2025-08-31` (pinned in `app/rust-toolchain.toml`
+  AND baked into the Docker image so container runs need no download)
+- Target: `thumbv7em-none-eabihf`
+- `flipperzero` / `flipperzero-sys` / `flipperzero-rt` 0.16.0
+- `qrcodegen-no-heap` 1.8.1
+- Crypto (pure Rust, `no_std`, no alloc): `k256` 0.13.4 (arithmetic only,
+  no precomputed tables), `sha2` 0.10.9, `ripemd` 0.1.3, `hmac` 0.12.1
+- `app/Cargo.lock` is committed; builds are reproducible from it
+- Footprint: ~110 KB resident (text+rodata+data+bss) + 8 KiB app stack,
+  measured with `readelf -S` on the release `.fap`
+
+Because this app handles public data only, constant-time crypto is not a
+requirement, which is what makes the small `k256` arithmetic-only build
+acceptable.
 
 ### Example setup commands
 ```bash
@@ -504,10 +534,10 @@ docker run --rm -it -v "$PWD:/workspace" -w /workspace \
 
 ### Optional Make targets
 ```bash
-make docker-build
-make generate
-make build
-make release
+make docker-build   # build/rebuild the dev image (pinned nightly baked in)
+make build          # debug build
+make release        # release .fap
+make test           # host-run unit + vector tests (run before any flash)
 ```
 
 ### Copy to Flipper
@@ -524,31 +554,33 @@ If using qFlipper:
 
 ---
 
-## Suggested repository layout
+## Repository layout (actual)
 
 ```text
 .
 ├── README.md
-├── Cargo.toml
-├── rust-toolchain.toml
-├── src
-│   ├── main.rs
-│   ├── ui.rs
-│   ├── storage.rs
-│   ├── xpub.rs
-│   ├── bip32.rs
-│   ├── address.rs
-│   ├── qr.rs
-│   ├── tracer.rs
-│   └── model.rs
+├── Dockerfile / Makefile        # containerized build workflow
+├── app
+│   ├── Cargo.toml / Cargo.lock / rust-toolchain.toml
+│   └── src
+│       ├── main.rs              # device layer: screens, input, SD glue
+│       ├── lib.rs               # FixedCString, ByteWriter, shared utils
+│       ├── base58.rs            # base58check decode
+│       ├── bech32.rs            # BIP173 segwit v0 encode
+│       ├── bip32.rs             # xpub parse/validate + CKDpub (k256)
+│       ├── address.rs           # P2WPKH encoding
+│       ├── hashes.rs            # sha256d / hash160 / hmac-sha512
+│       └── wallet.rs            # wallet model, wallets.txt, import parse
 ├── docs
-│   ├── test-notes.md
-│   └── vectors.md
+│   ├── test-notes.md            # consolidated on-device test plan
+│   └── vectors.md               # provenance of every test vector
 └── samples
-    ├── inbox-example.txt
-    ├── wallet-example.json
-    └── known-good-addresses.txt
+    ├── inbox-example.txt        # safe public test zpub, ready to import
+    └── known-good-addresses.txt # what the app must display for it
 ```
+
+The split is deliberate: everything in `lib.rs`-reachable modules is pure
+and host-tested; `main.rs` is the only file that touches Flipper FFI.
 
 ---
 
@@ -887,7 +919,22 @@ Implement the menu structure and navigation after the QR and tracer risks are al
 
 ### Notes after completion
 ```text
-TODO: fill in when phase is complete
+Status: code complete (combined Phases 3-9 pass, 2026-06-09).
+Human hardware test: PENDING - see docs/test-notes.md section A.
+
+Implemented:
+- Home menu (Wallets / Import / Settings / About) on the raw ViewPort +
+  message-queue pattern proven in Phases 1-2; no ViewDispatcher/SceneManager
+  machinery was pulled in.
+- Wallet list (scrolling window), wallet menu (Receive address / Address
+  list / Wallet info / Delete), Settings, About (4 pages), and a generic
+  Message screen for notices and errors.
+- Back navigation pops one level everywhere; Back on Home exits and
+  flushes unsaved state.
+- Rename screen was NOT built: on-device text entry isn't worth the
+  complexity in v1. Labels come from the import file (label= line).
+
+Files: app/src/main.rs (single device-layer file by design).
 ```
 
 ---
@@ -919,7 +966,24 @@ Read and write wallet metadata on SD card.
 
 ### Notes after completion
 ```text
-TODO: fill in when phase is complete
+Status: code complete (combined Phases 3-9 pass, 2026-06-09).
+Human hardware test: PENDING - see docs/test-notes.md section B.
+
+Implemented:
+- App dirs auto-created at launch (storage_common_mkdir, EXIST is fine).
+- wallets.txt line-based store replaces the suggested JSON, using the
+  README's own escape hatch. Serialize/parse are pure functions in
+  app/src/wallet.rs with host-run roundtrip tests, including corrupt-
+  block skipping (bad wallet entries are dropped with a notice, never
+  wedging startup).
+- Inbox scanning via storage_dir_read; .txt files only; 12 listed max;
+  files over 2 KB refused before reading.
+- Used-marks, next_index, hide_xpub all persist through the same file.
+- Saves happen on mark-used, delete, import, settings toggle, and on
+  leaving the receive screen / exiting the app with unsaved changes.
+
+Known design limits (intentional): 8 wallets max, used marks tracked
+for indices 0-127, labels 20 chars.
 ```
 
 ---
@@ -950,7 +1014,27 @@ Properly parse extended public keys and reject bad input.
 
 ### Notes after completion
 ```text
-TODO: fill in when phase is complete
+Status: code complete and vector-tested on host (2026-06-09).
+Human hardware test: PENDING - see docs/test-notes.md section B.
+
+Implemented (app/src/base58.rs, app/src/bip32.rs):
+- base58check decode with double-SHA256 checksum verification; fixed
+  buffers, decode-only (the app never re-encodes base58).
+- SLIP-132 version byte table: xpub/ypub/zpub mainnet, tpub/upub/vpub
+  testnet. ypub/upub parse but are refused at import (wrapped segwit is
+  not derivable correctly in a P2WPKH-only v1).
+- Private prefixes (xprv/zprv/...) are simply unknown versions: rejected
+  with an on-screen "Never a privkey!" hint. A zprv rejection is part of
+  the automated test suite.
+- Structural validation: 78-byte payload, depth-0 keys must have zero
+  parent fingerprint and child number, public key must parse as a valid
+  secp256k1 point (k256 checks on-curve).
+- Wallet Info shows network, script kind (incl. "BIP84 assumed" for
+  generic xpub), account, depth, parent fingerprint, used count, and the
+  xpub itself behind hide/reveal.
+
+Negative cases covered by host tests: bad checksum, invalid characters,
+wrong length, private keys, oversized strings.
 ```
 
 ---
@@ -978,7 +1062,26 @@ Derive child public keys from imported extended public keys.
 
 ### Notes after completion
 ```text
-TODO: fill in when phase is complete
+Status: code complete and vector-tested on host (2026-06-09).
+Human hardware test: PENDING - see docs/test-notes.md section C.
+
+Implemented (app/src/bip32.rs):
+- CKDpub only: HMAC-SHA512(chain_code, serP(K) || ser32(i)), tweak range
+  check via Scalar::from_repr (exactly BIP32's parse256(IL) >= n rule),
+  child = IL*G + K_parent via k256, identity-point rejection, parent
+  fingerprint = hash160(pubkey)[0..4].
+- Hardened derivation from public keys is rejected by type (index >=
+  2^31 returns HardenedChild). There is no private derivation anywhere.
+- Crate choice: k256 0.13 arithmetic-only (no precomputed tables, no
+  ecdsa). Resident cost measured at ~50 KB - acceptable against the
+  ~140 KB FAP RAM budget. Constant-time is not required (public data
+  only) but comes free.
+- App stack raised to 8 KiB in the FAP manifest for EC math headroom
+  (Phase 1 already proved stack pressure is a real failure mode here).
+
+Verified against BIP32 Test Vector 1 public chains: m/0H -> m/0H/1 and
+m/0H/1/2H -> /2 -> /1000000000, comparing pubkey, chain code, depth,
+child number, AND parent fingerprint (which also pins hash160).
 ```
 
 ---
@@ -1006,7 +1109,24 @@ Convert derived public keys into actual Bitcoin addresses.
 
 ### Notes after completion
 ```text
-TODO: fill in when phase is complete
+Status: code complete and vector-tested on host (2026-06-09).
+Human hardware test: PENDING - see docs/test-notes.md section C.
+
+Implemented (app/src/bech32.rs, app/src/address.rs, app/src/hashes.rs):
+- hash160 (SHA256 then RIPEMD160) witness program, bech32 (BIP173)
+  encoding, witness version 0, mainnet "bc" / testnet "tb" HRPs.
+- Encode-only and P2WPKH-only by design; bech32m/taproot intentionally
+  absent until v1.1 work happens.
+- End-to-end test derives the BIP84 reference zpub to the exact
+  published addresses for m/84'/0'/0'/0/0, 0/1, and change 1/0:
+    bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu
+    bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g
+    bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el
+- bech32 itself additionally pinned to BIP173's canonical P2WPKH
+  examples on both networks.
+
+samples/known-good-addresses.txt carries the expected values for the
+human cross-check against Sparrow/Electrum.
 ```
 
 ---
@@ -1037,7 +1157,23 @@ Complete the main user flow: import wallet, select receive address, show QR, mov
 
 ### Notes after completion
 ```text
-TODO: fill in when phase is complete
+Status: code complete (combined Phases 3-9 pass, 2026-06-09).
+Human hardware test: PENDING - see docs/test-notes.md section D.
+
+Implemented:
+- Receive screen: derivation path line, address split over two lines,
+  Left/Right move the index (and persist it as next_index), Up toggles
+  the used mark (USED badge + immediate save), OK opens the QR.
+- QR screen reuses the exact rendering path proven in Phases 1-2,
+  including zoom on OK, static off-callback-stack buffers, ECC Medium,
+  address-only payload.
+- Address list: 4 rows/page, Up/Down scroll, Left/Right page, used
+  marker per row, OK opens any entry in a browse view (browsing does
+  NOT move next_index; only the receive screen does).
+- External-chain node (account/0) is derived once per wallet and cached,
+  so each address costs one CKDpub.
+- Derivation failures (astronomically rare per BIP32) surface as a
+  notice naming the index instead of crashing.
 ```
 
 ---
@@ -1068,7 +1204,25 @@ Improve safety, polish, and maintainability.
 
 ### Notes after completion
 ```text
-TODO: fill in when phase is complete
+Status: mostly complete (combined Phases 3-9 pass, 2026-06-09).
+Human hardware test: PENDING - see docs/test-notes.md section E.
+
+Done:
+- xpub hidden by default in Wallet Info behind an explicit OK reveal;
+  global Settings toggle persists.
+- Import errors are specific and actionable (bad checksum vs bad base58
+  vs private key vs wrapped segwit vs too large vs empty).
+- Delete requires confirmation and explains funds are not affected.
+- About carries the receive-only and xpub-privacy warnings required by
+  this README, plus a verify-against-your-wallet reminder, which is also
+  shown after every successful import.
+- All display/file building goes through overflow-tracking fixed-buffer
+  writers; no panicking format paths; no heap in app logic.
+- Sample import file and expected-address file shipped in samples/.
+
+Deferred from Phase 9:
+- Optional PIN: not implemented (complexity not justified in v1).
+- On-device rename: not implemented (use label= in the import file).
 ```
 
 ---
@@ -1139,18 +1293,25 @@ v1 is done when:
 
 ---
 
-## Open questions to resolve during implementation
+## Open questions - resolved during implementation
 
-- Which Rust crates work best under `no_std` for:
-  - base58
-  - bech32 / bech32m
-  - HMAC-SHA512
-  - RIPEMD160
-- Whether QR rendering should be custom or crate-based.
-- Whether BIP21 URI mode is viable on the screen or if address-only should remain default.
-- Whether a PIN is worth the complexity in v1.
-- Whether descriptor support belongs in v1 or v1.1.
-- Whether `wallets.json` remains acceptable on-device after Phase 4 validation or should be replaced with a simpler storage format.
+- Crates under `no_std`:
+  - base58: **hand-rolled decode-only** (~100 lines, fixed buffers; existing
+    crates want alloc or pull more than needed)
+  - bech32: **hand-rolled BIP173 v0 encode-only** (~120 lines, fully
+    vector-pinned; the bech32 crate's no-alloc API wasn't worth the dep)
+  - HMAC-SHA512 / SHA256: **RustCrypto `hmac` + `sha2`** (no_std clean)
+  - RIPEMD160: **RustCrypto `ripemd`**
+  - secp256k1 point math: **`k256` arithmetic-only** (~50 KB resident,
+    fits; hand-rolled field math kept as a fallback plan that was never
+    needed)
+- QR rendering: **crate-based** (`qrcodegen-no-heap`), settled in Phase 1.
+- BIP21 URI mode: viable per Phase 1 testing, but v1 ships **address-only
+  QR** as the default and only mode.
+- PIN: **not in v1** - complexity not justified for public data.
+- Descriptor support: **v1.1+**.
+- `wallets.json`: **replaced** with line-based `wallets.txt` (see Data
+  model section).
 
 ---
 

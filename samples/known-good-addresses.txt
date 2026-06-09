@@ -1,0 +1,13 @@
+Expected receive addresses for samples/inbox-example.txt
+(zpub of the BIP84 test mnemonic, account m/84'/0'/0').
+
+These two are published verbatim in the BIP84 specification:
+
+  m/84'/0'/0'/0/0  bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu
+  m/84'/0'/0'/0/1  bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g
+
+The app must show exactly these at index 0 and 1 of the receive screen.
+
+For higher indices, cross-check against a desktop reference wallet
+(Sparrow or Electrum): import the same zpub there as a watch-only
+BIP84 wallet and compare addresses at indices 2, 5, and 20.

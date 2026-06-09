@@ -1,0 +1,8 @@
+# BIP84 reference test wallet (PUBLIC test vector from the BIP84 spec).
+# Never holds real funds. Never use a real wallet's key for testing.
+#
+# To test on-device: copy this file to the Flipper SD card at
+#   /apps_data/bitcoin_receive_only/inbox/
+# then open the app -> Import -> select this file.
+zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs
+label=BIP84 test
