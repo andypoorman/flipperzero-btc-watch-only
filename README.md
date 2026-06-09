@@ -20,7 +20,7 @@ This project is intentionally phased. After each phase, a human must test it on 
 - [x] Phase 0 - Environment and project scaffold
 - [x] Phase 1 - QR feasibility spike
 - [x] Phase 2 - Minimal tracer flow: load file -> display text -> display QR
-- [ ] Phase 3 - App shell and navigation
+- [x] Phase 3 - App shell and navigation
 - [ ] Phase 4 - Storage and import plumbing
 - [ ] Phase 5 - Xpub parsing and validation
 - [ ] Phase 6 - BIP32 public derivation
@@ -116,6 +116,21 @@ If this phase fails, do **not** continue building derivation or wallet logic unt
 
 ---
 
+## Terminology
+
+This project still uses the word `wallet` in some UI labels and roadmap items, but it has a narrow meaning here.
+
+- A `wallet` in this project means a saved receive-only public-data entry.
+- It may contain an `xpub`, `zpub`, other extended public key, or a single-sig descriptor.
+- It does **not** mean a seed, private key, signer, vault, or full spending wallet.
+- The term is used mainly because it is familiar shorthand for users managing multiple receive sources.
+
+When the README or UI says `Wallets`, read that as:
+- a list of saved receive-only entries
+- each entry representing public derivation data only
+
+---
+
 ## Target platform
 
 - **Device:** Flipper Zero
@@ -200,6 +215,8 @@ That said, this is still embedded work:
 
 ### Wallets
 List all saved receive-only wallet entries.
+
+Here, a `wallet` means a saved public-data-only entry, not a signer or secret-bearing wallet.
 
 Selecting a wallet opens:
 - Receive Address
@@ -879,15 +896,36 @@ Implement the menu structure and navigation after the QR and tracer risks are al
 - Dummy values displayed in screens
 
 ### Human Test Checklist
-- [ ] All menus are reachable
-- [ ] Back navigation works
-- [ ] No graphical glitches
-- [ ] Text is readable
-- [ ] README updated with test notes
+- [x] All menus are reachable
+- [x] Back navigation works
+- [x] No graphical glitches
+- [x] Text is readable
+- [x] README updated with test notes
 
 ### Notes after completion
 ```text
-TODO: fill in when phase is complete
+Summary:
+- Replaced the Phase 2 tracer-only runtime with a navigable app shell.
+- Added Home, Wallets, Import, Settings, About, and placeholder wallet detail screens.
+- Implemented button-driven screen transitions and back navigation.
+- Kept the UI intentionally simple so Phase 4 storage work could build on a stable shell.
+
+Files added or changed:
+- app/src/main.rs
+- app/src/lib.rs
+- README.md
+
+Human hardware test results:
+- Date: 2026-03-16
+- Device: Flipper Zero
+- All menu screens were reachable on-device.
+- Back navigation worked correctly.
+- No graphical glitches were reported during navigation.
+- Text was readable enough to proceed.
+
+Practical conclusion:
+- The app shell is good enough to build storage and import plumbing on top of it.
+- Proceed to Phase 4.
 ```
 
 ---

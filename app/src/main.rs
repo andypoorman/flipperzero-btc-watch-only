@@ -1,6 +1,6 @@
-//! Phase 2 tracer flow for Bitcoin Receive Only.
-//! Loads a payload from SD, previews the file, then displays the loaded text
-//! and QR without introducing menu architecture yet.
+//! Phase 4 storage and import plumbing for Bitcoin Receive Only.
+//! Creates app folders, loads wallets.json, scans the inbox, and persists
+//! placeholder imported entries and used-state toggles.
 
 #![no_main]
 #![no_std]
@@ -11,18 +11,18 @@ use core::cell::UnsafeCell;
 use core::ffi::{CStr, c_char, c_void};
 use core::mem::{self, MaybeUninit};
 use core::ptr;
-use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use flipperzero::info;
-use flipperzero::storage;
+use bitcoin_receive_only::{
+    AppScreen, AppState, FixedCString, HOME_ITEMS, InboxList, ImportError, MENU_LINE_COUNT,
+    MAX_INBOX_FILES, PREVIEW_LINE_BUF, WalletRecord, WalletStore, parse_wallets_json,
+    serialize_wallets_json,
+};
+use flipperzero::furi::string::FuriString;
+use flipperzero::io::Write;
+use flipperzero::storage::{self, File, Storage};
 use flipperzero_rt::{entry, manifest};
 use flipperzero_sys as sys;
 use flipperzero_sys::furi::UnsafeRecord;
-use qrcodegen_no_heap::{QrCode, QrCodeEcc, Version};
-use bitcoin_receive_only::{
-    FixedCString, LoadStatus, PayloadKind, Screen, TracerData, PREVIEW_LINE_BUF, SCREEN_COUNT,
-    SCREEN_LINE_COUNT,
-};
 
 manifest!(
     name = "Bitcoin Receive",
@@ -33,41 +33,52 @@ manifest!(
 
 entry!(main);
 
-static CURRENT_SCREEN: AtomicU8 = AtomicU8::new(Screen::FilePreview as u8);
-static QR_ZOOMED: AtomicBool = AtomicBool::new(false);
-const TRACER_PATH: &CStr = c"/ext/apps_data/bitcoin_receive_only/inbox/tracer.txt";
-const QR_MARGIN_NORMAL: i32 = 2;
-const QR_MARGIN_ZOOM: i32 = 0;
+const APP_ROOT: &CStr = c"/ext/apps_data/bitcoin_receive_only";
+const APP_INBOX: &CStr = c"/ext/apps_data/bitcoin_receive_only/inbox";
+const APP_BALANCES: &CStr = c"/ext/apps_data/bitcoin_receive_only/balances";
+const WALLETS_JSON: &CStr = c"/ext/apps_data/bitcoin_receive_only/wallets.json";
 
-struct QrBuffers {
-    temp: [u8; Version::MAX.buffer_len()],
-    out: [u8; Version::MAX.buffer_len()],
+struct AppModel {
+    nav: AppState,
+    wallets: WalletStore,
+    inbox: InboxList,
+    status: [FixedCString<PREVIEW_LINE_BUF>; 2],
 }
 
-struct GlobalQrBuffers(UnsafeCell<QrBuffers>);
-struct GlobalTracerData(UnsafeCell<TracerData>);
+impl AppModel {
+    const fn new() -> Self {
+        Self {
+            nav: AppState::new(),
+            wallets: WalletStore::new(),
+            inbox: InboxList::new(),
+            status: [FixedCString::new(), FixedCString::new()],
+        }
+    }
 
-unsafe impl Sync for GlobalQrBuffers {}
-unsafe impl Sync for GlobalTracerData {}
+    fn set_status(&mut self, line1: &str, line2: &str) {
+        self.status[0].set_str(line1);
+        self.status[1].set_str(line2);
+    }
+}
 
-static QR_BUFFERS: GlobalQrBuffers = GlobalQrBuffers(UnsafeCell::new(QrBuffers {
-    temp: [0; Version::MAX.buffer_len()],
-    out: [0; Version::MAX.buffer_len()],
-}));
+struct GlobalAppModel(UnsafeCell<AppModel>);
 
-static TRACER_DATA: GlobalTracerData = GlobalTracerData(UnsafeCell::new(TracerData::new()));
+unsafe impl Sync for GlobalAppModel {}
+
+static APP_MODEL: GlobalAppModel = GlobalAppModel(UnsafeCell::new(AppModel::new()));
 
 extern "C" fn draw_callback(canvas: *mut sys::Canvas, _ctx: *mut c_void) {
     unsafe {
         sys::canvas_clear(canvas);
 
-        let screen = Screen::from_u8(CURRENT_SCREEN.load(Ordering::Relaxed));
-        let data = &*TRACER_DATA.0.get();
-
-        match screen {
-            Screen::FilePreview => draw_file_preview_screen(canvas, data),
-            Screen::PayloadText => draw_payload_text_screen(canvas, data),
-            Screen::PayloadQr => draw_payload_qr_screen(canvas, data),
+        let model = &*APP_MODEL.0.get();
+        match model.nav.screen {
+            AppScreen::Home => draw_home_screen(canvas, model),
+            AppScreen::Wallets => draw_wallets_screen(canvas, model),
+            AppScreen::WalletDetail => draw_wallet_detail_screen(canvas, model),
+            AppScreen::Import => draw_import_screen(canvas, model),
+            AppScreen::Settings => draw_settings_screen(canvas),
+            AppScreen::About => draw_about_screen(canvas),
         }
     }
 }
@@ -80,10 +91,10 @@ extern "C" fn input_callback(input_event: *mut sys::InputEvent, ctx: *mut c_void
 }
 
 fn main(_args: Option<&CStr>) -> i32 {
-    info!("Bitcoin Receive Only tracer starting");
-    reload_tracer_data();
-
     unsafe {
+        let model = &mut *APP_MODEL.0.get();
+        refresh_storage_state(model);
+
         let event_queue = sys::furi_message_queue_alloc(8, mem::size_of::<sys::InputEvent>() as u32)
             as *mut sys::FuriMessageQueue;
         let view_port = sys::view_port_alloc();
@@ -108,31 +119,19 @@ fn main(_args: Option<&CStr>) -> i32 {
             {
                 let event = event.assume_init();
                 if event.type_ == sys::InputTypePress || event.type_ == sys::InputTypeRepeat {
+                    let model = &mut *APP_MODEL.0.get();
                     match event.key {
-                        sys::InputKeyLeft => {
-                            let current = Screen::from_u8(CURRENT_SCREEN.load(Ordering::Relaxed));
-                            CURRENT_SCREEN.store(current.previous().as_u8(), Ordering::Relaxed);
-                            QR_ZOOMED.store(false, Ordering::Relaxed);
-                        }
-                        sys::InputKeyRight => {
-                            let current = Screen::from_u8(CURRENT_SCREEN.load(Ordering::Relaxed));
-                            CURRENT_SCREEN.store(current.next().as_u8(), Ordering::Relaxed);
-                            QR_ZOOMED.store(false, Ordering::Relaxed);
-                        }
-                        sys::InputKeyOk => {
-                            let screen = Screen::from_u8(CURRENT_SCREEN.load(Ordering::Relaxed));
-                            let status = (&*TRACER_DATA.0.get()).status;
-                            if screen == Screen::PayloadQr && status == LoadStatus::Ready {
-                                let zoomed = !QR_ZOOMED.load(Ordering::Relaxed);
-                                QR_ZOOMED.store(zoomed, Ordering::Relaxed);
-                            } else {
-                                reload_tracer_data();
-                                QR_ZOOMED.store(false, Ordering::Relaxed);
-                            }
-                        }
-                        sys::InputKeyBack => running = false,
+                        sys::InputKeyUp => model
+                            .nav
+                            .move_up(model.wallets.count, model.inbox.count),
+                        sys::InputKeyDown => model
+                            .nav
+                            .move_down(model.wallets.count, model.inbox.count),
+                        sys::InputKeyOk => handle_ok(model),
+                        sys::InputKeyBack => running = !model.nav.back(),
                         _ => {}
                     }
+                    clamp_selections(model);
                     sys::view_port_update(view_port);
                 }
             }
@@ -147,99 +146,316 @@ fn main(_args: Option<&CStr>) -> i32 {
     0
 }
 
-fn reload_tracer_data() {
-    let next = match storage::read_to_string(TRACER_PATH) {
-        Ok(contents) => {
-            info!("loaded tracer file bytes={}", contents.len());
-            TracerData::from_bytes(contents.to_bytes())
-        }
-        Err(error) => {
-            info!("tracer load failed: {}", error);
-            match error {
-                flipperzero::io::Error::NotExists => TracerData::missing_file(),
-                _ => TracerData::io_error(),
+fn handle_ok(model: &mut AppModel) {
+    match model.nav.screen {
+        AppScreen::Import => import_selected_file(model),
+        AppScreen::WalletDetail => toggle_used(model),
+        AppScreen::Home => {
+            if model.nav.home_selected == 1 {
+                model.inbox = scan_inbox();
+                model.nav.import_selected = model.inbox.clamp_selection(model.nav.import_selected);
             }
+            model.nav.activate();
         }
-    };
-
-    unsafe {
-        *TRACER_DATA.0.get() = next;
+        _ => model.nav.activate(),
     }
 }
 
-fn draw_file_preview_screen(canvas: *mut sys::Canvas, data: &TracerData) {
-    unsafe {
-        draw_title(canvas, c"Tracer file".as_ptr());
-        draw_lines(canvas, &data.preview);
-        draw_footer(canvas, c"OK: reload".as_ptr(), c"Back: exit".as_ptr());
-        draw_page_indicator(canvas);
+fn refresh_storage_state(model: &mut AppModel) {
+    ensure_directories();
+    model.wallets = load_wallet_store();
+    model.inbox = InboxList::new();
+    clamp_selections(model);
+
+    if model.wallets.count == 0 {
+        model.set_status("No saved wallets", "Import from inbox");
+    } else {
+        model.set_status("Storage loaded", "Ready");
     }
 }
 
-fn draw_payload_text_screen(canvas: *mut sys::Canvas, data: &TracerData) {
+fn clamp_selections(model: &mut AppModel) {
+    model.nav.wallets_selected = model.wallets.clamp_selection(model.nav.wallets_selected);
+    model.nav.import_selected = model.inbox.clamp_selection(model.nav.import_selected);
+}
+
+fn ensure_directories() {
+    let storage = Storage::open();
+    ensure_dir(&storage, APP_ROOT);
+    ensure_dir(&storage, APP_INBOX);
+    ensure_dir(&storage, APP_BALANCES);
+}
+
+fn ensure_dir(storage: &Storage, path: &CStr) {
     unsafe {
-        let mut lines = [FixedCString::new(), FixedCString::new(), FixedCString::new()];
-        draw_title(canvas, payload_text_title(data.payload_kind));
-
-        if data.status == LoadStatus::Ready || data.status == LoadStatus::PayloadTooLong {
-            data.fill_payload_lines(&mut lines);
-            draw_lines(canvas, &lines);
-        } else {
-            draw_lines(canvas, &data.preview);
+        if !sys::storage_dir_exists(storage.as_ptr(), path.as_ptr()) {
+            let _ = sys::storage_common_mkdir(storage.as_ptr(), path.as_ptr());
         }
-
-        draw_footer(canvas, c"OK: reload".as_ptr(), c"Back: exit".as_ptr());
-        draw_page_indicator(canvas);
     }
 }
 
-fn draw_payload_qr_screen(canvas: *mut sys::Canvas, data: &TracerData) {
+fn load_wallet_store() -> WalletStore {
+    match storage::read_to_string(WALLETS_JSON) {
+        Ok(contents) => parse_wallets_json(contents.to_bytes()),
+        Err(_) => WalletStore::new(),
+    }
+}
+
+fn save_wallet_store(store: &WalletStore) -> bool {
+    let json = serialize_wallets_json(store);
+    match File::create(WALLETS_JSON) {
+        Ok(mut file) => file.write_all(json.as_str().as_bytes()).is_ok(),
+        Err(_) => false,
+    }
+}
+
+fn scan_inbox() -> InboxList {
+    let storage = Storage::open();
+    let mut list = InboxList::new();
+
     unsafe {
-        if data.status != LoadStatus::Ready {
-            draw_title(canvas, c"Payload QR".as_ptr());
-            draw_lines(canvas, &data.preview);
-            draw_footer(canvas, c"OK: reload".as_ptr(), c"Back: exit".as_ptr());
-            draw_page_indicator(canvas);
-            return;
-        }
+        let dir = sys::storage_file_alloc(storage.as_ptr());
+        if sys::storage_dir_open(dir, APP_INBOX.as_ptr()) {
+            loop {
+                let mut info = MaybeUninit::<sys::FileInfo>::uninit();
+                let mut name = [0 as c_char; 64];
+                if !sys::storage_dir_read(
+                    dir,
+                    info.as_mut_ptr(),
+                    name.as_mut_ptr(),
+                    name.len() as u16,
+                ) {
+                    break;
+                }
 
-        let zoomed = QR_ZOOMED.load(Ordering::Relaxed);
-        if !zoomed {
-            draw_title(canvas, payload_qr_title(data.payload_kind));
-        }
+                if sys::file_info_is_dir(info.as_ptr()) {
+                    continue;
+                }
 
-        let buffers = &mut *QR_BUFFERS.0.get();
-        match QrCode::encode_text(
-            data.payload.as_str(),
-            &mut buffers.temp,
-            &mut buffers.out,
-            qr_ecc(data.payload_kind),
-            Version::MIN,
-            Version::MAX,
-            None,
-            true,
-        ) {
-            Ok(qr) => {
-                draw_qr_matrix(canvas, &qr, zoomed);
-                if zoomed {
-                    draw_zoom_badge(canvas);
-                } else {
-                    draw_footer(canvas, c"OK: zoom".as_ptr(), c"Back: exit".as_ptr());
-                    draw_page_indicator(canvas);
+                let file_name = CStr::from_ptr(name.as_ptr()).to_str().unwrap_or("");
+                if !file_name.is_empty() {
+                    list.push_name(file_name);
+                }
+                if list.count >= MAX_INBOX_FILES {
+                    break;
                 }
             }
-            Err(_) => {
-                draw_title(canvas, c"Payload QR".as_ptr());
-                let mut error_lines: [FixedCString<PREVIEW_LINE_BUF>; SCREEN_LINE_COUNT] =
-                    [FixedCString::new(), FixedCString::new(), FixedCString::new()];
-                error_lines[0].set_str("QR encode failed");
-                error_lines[1].set_str("Payload too dense");
-                error_lines[2].set_str("Try shorter input");
-                draw_lines(canvas, &error_lines);
-                draw_footer(canvas, c"OK: reload".as_ptr(), c"Back: exit".as_ptr());
-                draw_page_indicator(canvas);
+            let _ = sys::storage_dir_close(dir);
+        }
+        sys::storage_file_free(dir);
+    }
+
+    list
+}
+
+fn import_selected_file(model: &mut AppModel) {
+    let Some(entry) = model.inbox.get(model.nav.import_selected) else {
+        model.set_status("Inbox empty", "Add txt file");
+        return;
+    };
+
+    let mut path = FuriString::from("/ext/apps_data/bitcoin_receive_only/inbox/");
+    path.push_str(entry.name.as_str());
+
+    let imported = match storage::read_to_string(&path) {
+        Ok(contents) => WalletRecord::from_import(entry.name.as_str(), contents.to_bytes()),
+        Err(_) => Err(ImportError::Io),
+    };
+
+    match imported {
+        Ok(record) => {
+            if model.wallets.push(record).is_ok() && save_wallet_store(&model.wallets) {
+                model.nav.screen = AppScreen::Wallets;
+                model.nav.wallets_selected = model.wallets.count.saturating_sub(1);
+                model.set_status("Import OK", "Saved to json");
+            } else {
+                model.set_status("Import failed", "Store full/save");
             }
         }
+        Err(ImportError::Empty) => model.set_status("Import failed", "File empty"),
+        Err(ImportError::PayloadTooLong) => model.set_status("Import failed", "Payload long"),
+        Err(ImportError::StoreFull) => model.set_status("Import failed", "Store full"),
+        Err(ImportError::Io) => model.set_status("Import failed", "Read error"),
+    }
+}
+
+fn toggle_used(model: &mut AppModel) {
+    let selected = model.nav.wallets_selected;
+    if let Some(wallet) = model.wallets.get_mut(selected) {
+        wallet.used = !wallet.used;
+    }
+
+    let used = model
+        .wallets
+        .get(selected)
+        .map(|wallet| wallet.used)
+        .unwrap_or(false);
+
+    if save_wallet_store(&model.wallets) {
+        model.set_status(
+            if used { "Marked used" } else { "Marked unused" },
+            "Saved to json",
+        );
+    } else {
+        model.set_status("Save failed", "used flag");
+    }
+}
+
+fn draw_home_screen(canvas: *mut sys::Canvas, model: &AppModel) {
+    let mut lines = blank_lines();
+    fill_menu_lines(&mut lines, &HOME_ITEMS, model.nav.home_selected);
+
+    unsafe {
+        draw_title(canvas, c"Home".as_ptr());
+        draw_menu_lines(canvas, &lines);
+        draw_footer(canvas, model.status[0].as_ptr(), model.status[1].as_ptr());
+    }
+}
+
+fn draw_wallets_screen(canvas: *mut sys::Canvas, model: &AppModel) {
+    let mut lines = blank_lines();
+    if model.wallets.count == 0 {
+        lines[0].set_str("No saved wallets");
+        lines[1].set_str("Use Import first");
+    } else {
+        fill_wallet_lines(&mut lines, model);
+    }
+
+    unsafe {
+        draw_title(canvas, c"Wallets".as_ptr());
+        draw_menu_lines(canvas, &lines);
+        draw_footer(canvas, c"OK: detail".as_ptr(), c"Back: home".as_ptr());
+    }
+}
+
+fn draw_wallet_detail_screen(canvas: *mut sys::Canvas, model: &AppModel) {
+    let mut lines = blank_lines();
+
+    if let Some(wallet) = model.wallets.get(model.nav.wallets_selected) {
+        lines[0].set_str(wallet.payload_kind.as_str());
+        let mut source = FixedCString::<PREVIEW_LINE_BUF>::new();
+        source.set_str("Src: ");
+        source.append_str(wallet.source.as_str());
+        lines[1] = source;
+        lines[2].set_str(if wallet.used { "Used: yes" } else { "Used: no" });
+        lines[3].set_bytes(&wallet.payload.as_str().as_bytes()[..wallet.payload.as_str().len().min(20)]);
+
+        unsafe {
+            draw_title_from_str(canvas, wallet.label.as_str());
+            draw_menu_lines(canvas, &lines);
+            draw_footer(canvas, c"OK: toggle used".as_ptr(), c"Back: wallets".as_ptr());
+        }
+    } else {
+        lines[0].set_str("No wallet selected");
+        unsafe {
+            draw_title(canvas, c"Wallet".as_ptr());
+            draw_menu_lines(canvas, &lines);
+            draw_footer(canvas, c"Import first".as_ptr(), c"Back: wallets".as_ptr());
+        }
+    }
+}
+
+fn draw_import_screen(canvas: *mut sys::Canvas, model: &AppModel) {
+    let mut lines = blank_lines();
+
+    if model.inbox.count == 0 {
+        lines[0].set_str("Inbox empty");
+        lines[1].set_str("Drop txt file");
+        lines[2].set_str("in inbox dir");
+    } else {
+        fill_inbox_lines(&mut lines, model);
+    }
+
+    unsafe {
+        draw_title(canvas, c"Import".as_ptr());
+        draw_menu_lines(canvas, &lines);
+        draw_footer(canvas, c"OK: import".as_ptr(), c"Back: home".as_ptr());
+    }
+}
+
+fn draw_settings_screen(canvas: *mut sys::Canvas) {
+    let mut lines = blank_lines();
+    lines[0].set_str("Storage root ready");
+    lines[1].set_str("wallets.json live");
+    lines[2].set_str("Inbox scan live");
+    lines[3].set_str("Config later");
+
+    unsafe {
+        draw_title(canvas, c"Settings".as_ptr());
+        draw_menu_lines(canvas, &lines);
+        draw_footer(canvas, c"Plumbing only".as_ptr(), c"Back: home".as_ptr());
+    }
+}
+
+fn draw_about_screen(canvas: *mut sys::Canvas) {
+    let mut lines = blank_lines();
+    lines[0].set_str("Receive-only app");
+    lines[1].set_str("Phase 4 plumbing");
+    lines[2].set_str("No signing/no keys");
+    lines[3].set_str("Storage on SD");
+
+    unsafe {
+        draw_title(canvas, c"About".as_ptr());
+        draw_menu_lines(canvas, &lines);
+        draw_footer(canvas, c"Prototype".as_ptr(), c"Back: home".as_ptr());
+    }
+}
+
+fn blank_lines() -> [FixedCString<PREVIEW_LINE_BUF>; MENU_LINE_COUNT] {
+    [FixedCString::new(), FixedCString::new(), FixedCString::new(), FixedCString::new()]
+}
+
+fn fill_menu_lines<const N: usize>(
+    lines: &mut [FixedCString<PREVIEW_LINE_BUF>; MENU_LINE_COUNT],
+    items: &[&str; N],
+    selected: usize,
+) {
+    for (index, line) in lines.iter_mut().enumerate() {
+        if index < N {
+            line.set_str(if index == selected { "> " } else { "  " });
+            line.append_str(items[index]);
+        } else {
+            line.clear();
+        }
+    }
+}
+
+fn fill_wallet_lines(lines: &mut [FixedCString<PREVIEW_LINE_BUF>; MENU_LINE_COUNT], model: &AppModel) {
+    let start = selection_window_start(model.nav.wallets_selected, model.wallets.count);
+    for (slot, line) in lines.iter_mut().enumerate() {
+        let index = start + slot;
+        if let Some(wallet) = model.wallets.get(index) {
+            line.set_str(if index == model.nav.wallets_selected { "> " } else { "  " });
+            line.append_str(wallet.label.as_str());
+            if wallet.used {
+                line.append_str(" *");
+            }
+        } else {
+            line.clear();
+        }
+    }
+}
+
+fn fill_inbox_lines(lines: &mut [FixedCString<PREVIEW_LINE_BUF>; MENU_LINE_COUNT], model: &AppModel) {
+    let start = selection_window_start(model.nav.import_selected, model.inbox.count);
+    for (slot, line) in lines.iter_mut().enumerate() {
+        let index = start + slot;
+        if let Some(entry) = model.inbox.get(index) {
+            line.set_str(if index == model.nav.import_selected { "> " } else { "  " });
+            line.append_str(entry.name.as_str());
+        } else {
+            line.clear();
+        }
+    }
+}
+
+fn selection_window_start(selected: usize, count: usize) -> usize {
+    if count <= MENU_LINE_COUNT {
+        0
+    } else if selected + 1 <= MENU_LINE_COUNT {
+        0
+    } else {
+        (selected + 1 - MENU_LINE_COUNT).min(count - MENU_LINE_COUNT)
     }
 }
 
@@ -250,12 +466,17 @@ unsafe fn draw_title(canvas: *mut sys::Canvas, title: *const c_char) {
     }
 }
 
-unsafe fn draw_lines<const N: usize>(
-    canvas: *mut sys::Canvas,
-    lines: &[FixedCString<N>; SCREEN_LINE_COUNT],
-) {
-    const Y_POSITIONS: [i32; SCREEN_LINE_COUNT] = [24, 36, 48];
+fn draw_title_from_str(canvas: *mut sys::Canvas, title: &str) {
+    let mut buffer = FixedCString::<PREVIEW_LINE_BUF>::new();
+    buffer.set_str(title);
+    unsafe { draw_title(canvas, buffer.as_ptr()) };
+}
 
+unsafe fn draw_menu_lines(
+    canvas: *mut sys::Canvas,
+    lines: &[FixedCString<PREVIEW_LINE_BUF>; MENU_LINE_COUNT],
+) {
+    const Y_POSITIONS: [i32; MENU_LINE_COUNT] = [18, 28, 38, 48];
     unsafe {
         sys::canvas_set_font(canvas, sys::FontSecondary);
         for (index, line) in lines.iter().enumerate() {
@@ -269,81 +490,5 @@ unsafe fn draw_footer(canvas: *mut sys::Canvas, left: *const c_char, right: *con
         sys::canvas_draw_line(canvas, 0, 54, 127, 54);
         sys::canvas_draw_str(canvas, 2, 63, left);
         sys::canvas_draw_str(canvas, 76, 63, right);
-    }
-}
-
-unsafe fn draw_page_indicator(canvas: *mut sys::Canvas) {
-    let index = Screen::from_u8(CURRENT_SCREEN.load(Ordering::Relaxed)).index();
-
-    for slot in 0..SCREEN_COUNT {
-        let x = 105 + (slot as i32 * 5);
-        if slot == index {
-            unsafe { sys::canvas_draw_box(canvas, x, 2, 3, 3) };
-        } else {
-            unsafe { sys::canvas_draw_frame(canvas, x, 2, 3, 3) };
-        }
-    }
-}
-
-unsafe fn draw_qr_matrix(canvas: *mut sys::Canvas, qr: &QrCode, zoomed: bool) {
-    let qr_size = qr.size() as i32;
-    let margin = if zoomed {
-        QR_MARGIN_ZOOM
-    } else {
-        QR_MARGIN_NORMAL
-    };
-    let full_size = qr_size + (margin * 2);
-    let scale_x = 128 / full_size;
-    let available_height = if zoomed { 64 } else { 52 };
-    let scale_y = available_height / full_size;
-    let scale = if scale_x < scale_y { scale_x } else { scale_y }.max(1);
-    let x_offset = (128 - (full_size * scale)) / 2;
-    let y_offset = if zoomed {
-        (64 - (full_size * scale)) / 2
-    } else {
-        11 + ((43 - (full_size * scale)) / 2)
-    };
-
-    for y in 0..qr_size {
-        for x in 0..qr_size {
-            if qr.get_module(x, y) {
-                let px = x_offset + (x + margin) * scale;
-                let py = y_offset + (y + margin) * scale;
-                unsafe { sys::canvas_draw_box(canvas, px, py, scale as usize, scale as usize) };
-            }
-        }
-    }
-}
-
-unsafe fn draw_zoom_badge(canvas: *mut sys::Canvas) {
-    unsafe {
-        sys::canvas_draw_box(canvas, 0, 0, 24, 9);
-        sys::canvas_set_color(canvas, sys::ColorWhite);
-        sys::canvas_set_font(canvas, sys::FontSecondary);
-        sys::canvas_draw_str(canvas, 2, 7, c"ZOOM".as_ptr());
-        sys::canvas_set_color(canvas, sys::ColorBlack);
-    }
-}
-
-fn payload_text_title(kind: PayloadKind) -> *const c_char {
-    match kind {
-        PayloadKind::Bip21 => c"BIP21 text".as_ptr(),
-        PayloadKind::Xpub => c"Xpub text".as_ptr(),
-        PayloadKind::Descriptor => c"Desc text".as_ptr(),
-        _ => c"Payload text".as_ptr(),
-    }
-}
-
-fn payload_qr_title(kind: PayloadKind) -> *const c_char {
-    match kind {
-        PayloadKind::Bip21 => c"BIP21 QR".as_ptr(),
-        _ => c"Payload QR".as_ptr(),
-    }
-}
-
-fn qr_ecc(kind: PayloadKind) -> QrCodeEcc {
-    match kind {
-        PayloadKind::Bip21 => QrCodeEcc::Low,
-        _ => QrCodeEcc::Medium,
     }
 }
