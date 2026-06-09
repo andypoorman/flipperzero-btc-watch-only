@@ -70,6 +70,19 @@ pub struct ExtendedPubKey {
 }
 
 impl ExtendedPubKey {
+    /// Const-init placeholder for static storage. The all-zero public key is
+    /// not a valid curve point; any attempt to derive from it fails cleanly
+    /// rather than producing an address.
+    pub const PLACEHOLDER: Self = Self {
+        network: Network::Mainnet,
+        script: ScriptKind::Generic,
+        depth: 0,
+        parent_fingerprint: [0; 4],
+        child_number: 0,
+        chain_code: [0; 32],
+        public_key: [0; 33],
+    };
+
     /// Parses and validates a base58check extended public key string.
     pub fn parse_str(input: &str) -> Result<Self, XpubError> {
         if input.len() > STRING_MAX {
