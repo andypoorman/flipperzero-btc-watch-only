@@ -12,7 +12,6 @@ extern crate flipperzero_rt;
 use core::cell::UnsafeCell;
 use core::ffi::{c_char, c_void, CStr};
 use core::mem::{self, MaybeUninit};
-use core::ptr;
 
 use flipperzero::io::Write;
 use flipperzero::storage::{self, File, Storage};
@@ -160,6 +159,15 @@ impl AppState {
     }
 }
 
+// The GUI thread (draw_callback) and the app's main thread both touch the
+// statics below. Every access happens while holding APP_MUTEX (allocated in
+// main, freed after the view port is removed): draw_callback locks it for
+// the whole frame, the event loop locks it around handle_input, and the
+// startup/exit accesses in main lock it as well. QR_BUFFERS is only used
+// from draw_callback and FILE_BUFFER only from save_store, but both are
+// covered by the same lock for a single auditable rule.
+//
+// SAFETY (for the Sync impls): see the locking protocol above.
 struct GlobalState(UnsafeCell<AppState>);
 unsafe impl Sync for GlobalState {}
 static STATE: GlobalState = GlobalState(UnsafeCell::new(AppState::new()));
@@ -179,11 +187,29 @@ struct GlobalFileBuffer(UnsafeCell<[u8; FILE_BUF]>);
 unsafe impl Sync for GlobalFileBuffer {}
 static FILE_BUFFER: GlobalFileBuffer = GlobalFileBuffer(UnsafeCell::new([0; FILE_BUF]));
 
+/// RAII guard for the app mutex; blocks until acquired.
+struct Lock(*mut sys::FuriMutex);
+
+impl Lock {
+    fn take(mutex: *mut sys::FuriMutex) -> Self {
+        let status = unsafe { sys::furi_mutex_acquire(mutex, u32::MAX) };
+        assert!(status == sys::FuriStatusOk, "mutex acquire failed");
+        Self(mutex)
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        unsafe { sys::furi_mutex_release(self.0) };
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Entry point and event loop
 // ---------------------------------------------------------------------------
 
-extern "C" fn draw_callback(canvas: *mut sys::Canvas, _ctx: *mut c_void) {
+extern "C" fn draw_callback(canvas: *mut sys::Canvas, ctx: *mut c_void) {
+    let _lock = Lock::take(ctx as *mut sys::FuriMutex);
     unsafe {
         sys::canvas_clear(canvas);
         let state = &*STATE.0.get();
@@ -215,18 +241,22 @@ fn main(_args: Option<&CStr>) -> i32 {
     info!("Bitcoin Receive Only starting");
 
     ensure_app_dirs();
-    {
-        let state = unsafe { &mut *STATE.0.get() };
-        load_store(state);
-    }
 
     unsafe {
+        let mutex = sys::furi_mutex_alloc(sys::FuriMutexTypeNormal);
+
+        {
+            let _lock = Lock::take(mutex);
+            let state = &mut *STATE.0.get();
+            load_store(state);
+        }
+
         let event_queue =
             sys::furi_message_queue_alloc(8, mem::size_of::<sys::InputEvent>() as u32)
                 as *mut sys::FuriMessageQueue;
         let view_port = sys::view_port_alloc();
 
-        sys::view_port_draw_callback_set(view_port, Some(draw_callback), ptr::null_mut());
+        sys::view_port_draw_callback_set(view_port, Some(draw_callback), mutex.cast());
         sys::view_port_input_callback_set(view_port, Some(input_callback), event_queue.cast());
 
         let gui = UnsafeRecord::open(c"gui");
@@ -249,22 +279,31 @@ fn main(_args: Option<&CStr>) -> i32 {
                     || (arrows && event.type_ == sys::InputTypeRepeat);
 
                 if accepted {
-                    let state = &mut *STATE.0.get();
-                    running = handle_input(state, event.key);
+                    {
+                        let _lock = Lock::take(mutex);
+                        let state = &mut *STATE.0.get();
+                        running = handle_input(state, event.key);
+                    }
                     sys::view_port_update(view_port);
                 }
             }
         }
 
-        let state = &mut *STATE.0.get();
-        if state.dirty {
-            save_store(state);
+        {
+            let _lock = Lock::take(mutex);
+            let state = &mut *STATE.0.get();
+            if state.dirty {
+                save_store(state);
+            }
         }
 
         sys::view_port_enabled_set(view_port, false);
         sys::gui_remove_view_port(gui.as_ptr(), view_port);
         sys::view_port_free(view_port);
         sys::furi_message_queue_free(event_queue);
+        // After gui_remove_view_port no draw can be in flight, so the
+        // mutex has no remaining users.
+        sys::furi_mutex_free(mutex);
     }
 
     0
