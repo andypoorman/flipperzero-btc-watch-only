@@ -922,6 +922,11 @@ Implement the menu structure and navigation after the QR and tracer risks are al
 Status: code complete (combined Phases 3-9 pass, 2026-06-09).
 Human hardware test: PENDING - see docs/test-notes.md section A.
 
+History: an earlier, simpler Phase 3 shell passed on-device testing on
+2026-03-16 (all menus reachable, back navigation correct, no glitches,
+text readable). The combined pass replaced that shell entirely, so the
+checklist above must be re-run against the new code.
+
 Implemented:
 - Home menu (Wallets / Import / Settings / About) on the raw ViewPort +
   message-queue pattern proven in Phases 1-2; no ViewDispatcher/SceneManager
