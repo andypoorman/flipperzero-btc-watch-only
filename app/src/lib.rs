@@ -177,28 +177,6 @@ pub fn parse_u32(bytes: &[u8]) -> Option<u32> {
     Some(value)
 }
 
-pub(crate) fn trim_trailing_cr(bytes: &[u8]) -> &[u8] {
-    match bytes.last() {
-        Some(b'\r') => &bytes[..bytes.len() - 1],
-        _ => bytes,
-    }
-}
-
-pub(crate) fn trim_ascii(bytes: &[u8]) -> &[u8] {
-    let mut start = 0;
-    let mut end = bytes.len();
-
-    while start < end && bytes[start].is_ascii_whitespace() {
-        start += 1;
-    }
-
-    while end > start && bytes[end - 1].is_ascii_whitespace() {
-        end -= 1;
-    }
-
-    &bytes[start..end]
-}
-
 #[cfg(test)]
 mod tests {
     use super::{fmt_u32, parse_u32, ByteWriter, FixedCString};

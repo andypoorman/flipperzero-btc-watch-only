@@ -6,7 +6,7 @@
 //! host-testable; no Flipper APIs.
 
 use crate::bip32::{ExtendedPubKey, ScriptKind, XpubError, STRING_MAX};
-use crate::{parse_u32, trim_ascii, trim_trailing_cr, ByteWriter, FixedCString};
+use crate::{parse_u32, ByteWriter, FixedCString};
 
 pub const MAX_WALLETS: usize = 8;
 pub const LABEL_BUF: usize = 21; // 20 visible characters + NUL
@@ -203,7 +203,7 @@ impl WalletStore {
         }
 
         for raw_line in bytes.split(|byte| *byte == b'\n') {
-            let line = trim_ascii(trim_trailing_cr(raw_line));
+            let line = raw_line.trim_ascii();
             if line.is_empty() || line[0] == b'#' {
                 continue;
             }
@@ -222,7 +222,7 @@ impl WalletStore {
             let Some(eq) = line.iter().position(|&byte| byte == b'=') else {
                 continue;
             };
-            let (key, value) = (trim_ascii(&line[..eq]), trim_ascii(&line[eq + 1..]));
+            let (key, value) = (line[..eq].trim_ascii(), line[eq + 1..].trim_ascii());
 
             if !in_wallet {
                 if key == b"hide_xpub" {
@@ -241,7 +241,7 @@ impl WalletStore {
                 }
                 b"used" => {
                     for part in value.split(|&byte| byte == b',') {
-                        let part = trim_ascii(part);
+                        let part = part.trim_ascii();
                         if part.is_empty() {
                             continue;
                         }
@@ -329,13 +329,13 @@ pub fn parse_import(bytes: &[u8]) -> Result<ImportCandidate, ImportError> {
     let mut explicit_account: Option<u32> = None;
 
     for raw_line in bytes.split(|byte| *byte == b'\n') {
-        let line = trim_ascii(trim_trailing_cr(raw_line));
+        let line = raw_line.trim_ascii();
         if line.is_empty() || line[0] == b'#' {
             continue;
         }
 
         if let Some(eq) = line.iter().position(|&byte| byte == b'=') {
-            let (key, value) = (trim_ascii(&line[..eq]), trim_ascii(&line[eq + 1..]));
+            let (key, value) = (line[..eq].trim_ascii(), line[eq + 1..].trim_ascii());
             match key {
                 b"label" => label.set_bytes(value),
                 b"account" => explicit_account = parse_u32(value),
