@@ -1,6 +1,7 @@
 FROM debian:bookworm-slim
 
-ARG RUST_NIGHTLY=nightly-2026-03-10
+# Must match app/rust-toolchain.toml so container runs need no toolchain download.
+ARG RUST_NIGHTLY=nightly-2025-08-31
 ARG APP_TARGET=thumbv7em-none-eabihf
 
 ENV CARGO_HOME=/usr/local/cargo \
@@ -23,8 +24,7 @@ RUN apt-get update \
 RUN curl https://sh.rustup.rs -sSf | sh -s -- -y --profile minimal --default-toolchain none \
     && rustup toolchain install ${RUST_NIGHTLY} --profile minimal \
     && rustup default ${RUST_NIGHTLY} \
-    && rustup target add --toolchain ${RUST_NIGHTLY} ${APP_TARGET} \
-    && cargo install cargo-generate --locked
+    && rustup target add --toolchain ${RUST_NIGHTLY} ${APP_TARGET}
 
 WORKDIR /workspace
 
