@@ -172,15 +172,21 @@ struct GlobalState(UnsafeCell<AppState>);
 unsafe impl Sync for GlobalState {}
 static STATE: GlobalState = GlobalState(UnsafeCell::new(AppState::new()));
 
+// A P2WPKH address (~42 chars) needs QR version 4; a BIP21 URI a couple
+// more. Cap at version 10 so the two scratch buffers stay ~0.4 KB each
+// instead of ~3.9 KB at Version::MAX, saving ~7 KB of scarce RAM. Payloads
+// that would exceed this fail gracefully via the encode_text Err arm.
+const QR_MAX_VERSION: Version = Version::new(10);
+
 struct QrBuffers {
-    temp: [u8; Version::MAX.buffer_len()],
-    out: [u8; Version::MAX.buffer_len()],
+    temp: [u8; QR_MAX_VERSION.buffer_len()],
+    out: [u8; QR_MAX_VERSION.buffer_len()],
 }
 struct GlobalQrBuffers(UnsafeCell<QrBuffers>);
 unsafe impl Sync for GlobalQrBuffers {}
 static QR_BUFFERS: GlobalQrBuffers = GlobalQrBuffers(UnsafeCell::new(QrBuffers {
-    temp: [0; Version::MAX.buffer_len()],
-    out: [0; Version::MAX.buffer_len()],
+    temp: [0; QR_MAX_VERSION.buffer_len()],
+    out: [0; QR_MAX_VERSION.buffer_len()],
 }));
 
 struct GlobalFileBuffer(UnsafeCell<[u8; FILE_BUF]>);
@@ -1276,7 +1282,7 @@ unsafe fn draw_address_qr(canvas: *mut sys::Canvas, state: &AppState) {
             &mut buffers.out,
             QrCodeEcc::Medium,
             Version::MIN,
-            Version::MAX,
+            QR_MAX_VERSION,
             None,
             true,
         ) {
