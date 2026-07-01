@@ -1,0 +1,15 @@
+# In-tree, extraction-ready secp256k1 port used by the Flipper app.
+# publish = false is deliberate: publication has not been authorized, and
+# the repository's license is not yet chosen (attribution lives in this
+# crate's README.md and in the source headers).
+[package]
+name = "secp256k1-vartime"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dev-dependencies]
+# Independent implementations used ONLY by the host differential tests.
+k256 = { version = "0.13", default-features = false, features = ["arithmetic"] }
+num-bigint = "0.4"
+num-traits = "0.2"

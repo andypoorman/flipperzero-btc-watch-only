@@ -30,5 +30,8 @@ build:
 release:
 	$(DOCKER_RUN) bash -lc 'cd $(APP_DIR) && cargo build --release'
 
+# Two suites: the app library (--lib because the [[bin]] cannot build on the
+# host) and the secp256k1-vartime workspace member (unit + differential
+# integration tests against k256/num-bigint).
 test:
-	$(DOCKER_RUN) bash -lc 'cd $(APP_DIR) && HOST_TARGET=$$(rustc -vV | sed -n "s/^host: //p") && cargo test --target "$$HOST_TARGET" --lib'
+	$(DOCKER_RUN) bash -lc 'cd $(APP_DIR) && HOST_TARGET=$$(rustc -vV | sed -n "s/^host: //p") && cargo test --target "$$HOST_TARGET" --lib && cargo test -p secp256k1-vartime --target "$$HOST_TARGET"'

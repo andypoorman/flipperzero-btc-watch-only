@@ -8,8 +8,6 @@ pub mod address;
 pub mod base58;
 pub mod bech32;
 pub mod bip32;
-pub mod curve;
-pub mod field;
 pub mod hashes;
 pub mod wallet;
 

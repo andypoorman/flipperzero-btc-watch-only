@@ -5,8 +5,8 @@
 //! derivation is impossible from public data and is rejected.
 
 use crate::base58::{self, Base58Error};
-use crate::curve;
 use crate::hashes;
+use secp256k1_vartime::curve;
 
 /// Serialized extended key length (version through public key).
 pub const RAW_LEN: usize = 78;
