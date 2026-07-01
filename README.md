@@ -493,15 +493,20 @@ Record the exact versions used once Phase 0 succeeds. At minimum capture:
 - Target: `thumbv7em-none-eabihf`
 - `flipperzero` / `flipperzero-sys` / `flipperzero-rt` 0.16.0
 - `qrcodegen-no-heap` 1.8.1
-- Crypto (pure Rust, `no_std`, no alloc): `k256` 0.13.4 (arithmetic only,
-  no precomputed tables), `sha2` 0.10.9, `ripemd` 0.1.3, `hmac` 0.12.1
+- Crypto (pure Rust, `no_std`, no alloc): in-tree secp256k1 point math
+  (`app/src/field.rs`, `app/src/curve.rs` - a port of the trezor-crypto
+  approach; MIT, (c) 2013 Dzetkulic & Rusnak), `sha2` 0.10.9,
+  `ripemd` 0.1.3, `hmac` 0.12.1
 - `app/Cargo.lock` is committed; builds are reproducible from it
-- Footprint: ~110 KB resident (text+rodata+data+bss) + 8 KiB app stack,
-  measured with `readelf -S` on the release `.fap`
+- Footprint: 76,150 B resident (text+data+bss, measured with `size` on
+  the release `.fap`) + 8 KiB app stack; `.fap` file 105,796 B
 
 Because this app handles public data only, constant-time crypto is not a
-requirement, which is what makes the small `k256` arithmetic-only build
-acceptable.
+requirement, which is what allows the small variable-time in-tree
+secp256k1 (native 32-bit limbs, table-free scalar mult). The earlier
+`k256` dependency was either too slow (opt-level=z froze the UI for
+minutes per derivation) or too big to load (opt-level=2 OOM'd the
+Flipper); see the 2026-06-26 session in `docs/test-notes.md`.
 
 ### Example setup commands
 ```bash
@@ -567,7 +572,9 @@ If using qFlipper:
 │       ├── lib.rs               # FixedCString, ByteWriter, shared utils
 │       ├── base58.rs            # base58check decode
 │       ├── bech32.rs            # BIP173 segwit v0 encode
-│       ├── bip32.rs             # xpub parse/validate + CKDpub (k256)
+│       ├── field.rs             # secp256k1 base field (in-tree, no k256)
+│       ├── curve.rs             # secp256k1 points: mul/add/(de)compress
+│       ├── bip32.rs             # xpub parse/validate + CKDpub
 │       ├── address.rs           # P2WPKH encoding
 │       ├── hashes.rs            # sha256d / hash160 / hmac-sha512
 │       └── wallet.rs            # wallet model, wallets.txt, import parse
@@ -1087,6 +1094,18 @@ Implemented (app/src/bip32.rs):
 Verified against BIP32 Test Vector 1 public chains: m/0H -> m/0H/1 and
 m/0H/1/2H -> /2 -> /1000000000, comparing pubkey, chain code, depth,
 child number, AND parent fingerprint (which also pins hash160).
+
+ADDENDUM 2026-06-26: on real hardware, k256 turned out to be either too
+slow (opt-level=z: minutes per derivation, frozen UI) or too big to load
+(opt-level=2: launch OOM). Replaced with an in-tree pure-Rust secp256k1
+(app/src/field.rs + app/src/curve.rs) using the trezor-crypto approach:
+native 32-bit-limb field arithmetic and a table-free double-and-add
+scalar mult (variable-time is fine - public data only). Same BIP32/BIP84
+vectors pass unchanged; on-device derivation confirmed correct and fast
+(index 0/1 match the spec vectors; indices 2-3 cross-checked against an
+independent Python CKDpub). .fap 136,068 -> 105,796; resident 93,770 ->
+76,150 B. MIT lineage retained (trezor-crypto, (c) 2013 Dzetkulic &
+Rusnak).
 ```
 
 ---
@@ -1307,9 +1326,11 @@ v1 is done when:
     vector-pinned; the bech32 crate's no-alloc API wasn't worth the dep)
   - HMAC-SHA512 / SHA256: **RustCrypto `hmac` + `sha2`** (no_std clean)
   - RIPEMD160: **RustCrypto `ripemd`**
-  - secp256k1 point math: **`k256` arithmetic-only** (~50 KB resident,
-    fits; hand-rolled field math kept as a fallback plan that was never
-    needed)
+  - secp256k1 point math: **in-tree port** (`field.rs` + `curve.rs`,
+    trezor-crypto approach, MIT). `k256` was the original choice but on
+    the Cortex-M4 it was either too slow (opt-level=z) or too big to
+    load (opt-level=2) - the "hand-rolled fallback plan" turned out to
+    be needed after all (2026-06-26)
 - QR rendering: **crate-based** (`qrcodegen-no-heap`), settled in Phase 1.
 - BIP21 URI mode: viable per Phase 1 testing, but v1 ships **address-only
   QR** as the default and only mode.
