@@ -18,10 +18,14 @@ jobs:
       # nightly plus its listed targets on first use.
       - name: Install pinned toolchain
         run: rustup show
+      # Two suites: the app library (--lib because the [[bin]] cannot build
+      # on the host) and the secp256k1-vartime workspace member (unit +
+      # differential integration tests against k256/num-bigint).
       - name: Run unit tests on the host
         run: |
           HOST_TARGET=$(rustc -vV | sed -n 's/^host: //p')
           cargo test --target "$HOST_TARGET" --lib
+          cargo test -p secp256k1-vartime --target "$HOST_TARGET"
 
   build:
     name: Device build (thumbv7em-none-eabihf)

@@ -4,8 +4,9 @@ Phases 3 through 9 were implemented in one combined pass. All derivation
 logic is vector-tested on the host (`make test`), so this session is about
 the things only hardware can prove: loading, UI, SD I/O, and scanning.
 
-Run top to bottom on a real Flipper Zero. Record results in the README
-phase notes when done.
+Run top to bottom on a real Flipper Zero. Record results in a new dated
+session section at the bottom of this file, then update the README status
+table and note the closure in `docs/phase-history.md`.
 
 ## Setup
 
@@ -113,7 +114,10 @@ The original k256-based build could not be made both fast and loadable:
 
 Fix: replaced k256 with an in-tree pure-Rust secp256k1 using the
 trezor-crypto approach (native 32-bit-limb field arithmetic + table-free
-scalar multiplication; the same library family FlipBIP uses in C).
+scalar multiplication; the same library family FlipBIP uses in C). It
+now lives as the `app/secp256k1-vartime/` workspace crate, with a
+host-side differential test suite against k256 and num-bigint (see
+`docs/vectors.md`).
 Result: `.fap` 105,796 / 76,150 B resident - fits with ~17 KB more
 headroom than the old z build, and derivation is fast by construction.
 
@@ -132,6 +136,9 @@ On-device results for the checkboxes above:
 - Error path: a non-xpub first line reported "Not valid base58." with
   guidance, no crash.
 
-Still open: duplicate-import notice, on-device zprv rejection, desktop
-watch-only cross-check (2/5/20), zoom re-check, used-marks and
-next_index persistence, section E hardening items, Android camera.
+Still open: section A back-navigation checks (every menu reachable with
+Back popping one level; Back on Home exits cleanly), duplicate-import
+notice, on-device zprv rejection, desktop watch-only cross-check
+(2/5/20), zoom re-check, used-marks and next_index persistence, section
+E hardening items, Android camera, and re-verifying that a wallet app
+parses the QR on the current build (Coinbase did in Phase 1).
