@@ -4,12 +4,8 @@
 //! This module deliberately has no concept of a private key. Hardened
 //! derivation is impossible from public data and is rejected.
 
-use k256::elliptic_curve::group::Group;
-use k256::elliptic_curve::ff::PrimeField;
-use k256::elliptic_curve::sec1::{FromEncodedPoint, ToEncodedPoint};
-use k256::{AffinePoint, EncodedPoint, FieldBytes, ProjectivePoint, Scalar};
-
 use crate::base58::{self, Base58Error};
+use crate::curve;
 use crate::hashes;
 
 /// Serialized extended key length (version through public key).
@@ -159,20 +155,20 @@ impl ExtendedPubKey {
         );
         let (il, ir) = i.split_at(32);
 
-        // BIP32 marks the derivation invalid when parse256(IL) >= n;
-        // from_repr performs exactly that range check.
-        let tweak = Option::<Scalar>::from(Scalar::from_repr(FieldBytes::clone_from_slice(il)))
-            .ok_or(XpubError::InvalidChildKey)?;
-
-        let parent_point = decode_point(&self.public_key)?;
-        let child_point = ProjectivePoint::GENERATOR * tweak + parent_point;
-        if bool::from(child_point.is_identity()) {
+        let mut tweak = [0u8; 32];
+        tweak.copy_from_slice(il);
+        // BIP32 marks the derivation invalid when parse256(IL) >= n.
+        if curve::scalar_ge_n(&tweak) {
             return Err(XpubError::InvalidChildKey);
         }
 
-        let encoded = child_point.to_affine().to_encoded_point(true);
-        let mut public_key = [0u8; 33];
-        public_key.copy_from_slice(encoded.as_bytes());
+        let parent = decode_point(&self.public_key)?;
+        // child = IL*G + parent_point
+        let child_point =
+            curve::point_add(&curve::scalar_mul(&tweak, &curve::generator()), &curve::from_affine(&parent));
+        // to_affine returns None only for the point at infinity (invalid child).
+        let child = curve::to_affine(&child_point).ok_or(XpubError::InvalidChildKey)?;
+        let public_key = curve::compress(&child);
 
         let mut chain_code = [0u8; 32];
         chain_code.copy_from_slice(ir);
@@ -189,14 +185,13 @@ impl ExtendedPubKey {
     }
 }
 
-fn decode_point(bytes: &[u8; 33]) -> Result<ProjectivePoint, XpubError> {
+fn decode_point(bytes: &[u8; 33]) -> Result<curve::Affine, XpubError> {
     if bytes[0] != 0x02 && bytes[0] != 0x03 {
         return Err(XpubError::InvalidPublicKey);
     }
-    let encoded = EncodedPoint::from_bytes(bytes).map_err(|_| XpubError::InvalidPublicKey)?;
-    let affine = Option::<AffinePoint>::from(AffinePoint::from_encoded_point(&encoded))
-        .ok_or(XpubError::InvalidPublicKey)?;
-    Ok(ProjectivePoint::from(affine))
+    let mut x = [0u8; 32];
+    x.copy_from_slice(&bytes[1..33]);
+    curve::decompress(&x, bytes[0] == 0x03).ok_or(XpubError::InvalidPublicKey)
 }
 
 #[cfg(test)]

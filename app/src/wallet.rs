@@ -16,8 +16,12 @@ pub const USED_TRACK_LIMIT: u32 = 128;
 /// Navigation/display cap for address indexes (BIP32 allows ~2^31; showing
 /// a six-digit cap keeps paths on one screen line and avoids runaway scroll).
 pub const MAX_INDEX: u32 = 999_999;
-/// Serialized wallets file must fit here: 8 wallets x ~200 bytes + header.
-pub const FILE_BUF: usize = 4096;
+/// Serialized wallets file must fit here. Worst case is ~4.9 KB: 8 wallets,
+/// each with a 20-char label, 120-char xpub, and all 128 used-index marks
+/// (the `used=0,1,...,127` list alone is ~401 bytes per wallet). 4096 was
+/// too small and made `serialize` return None -> save silently failed.
+/// Guarded by the `serialize_worst_case_store_fits_file_buf` test.
+pub const FILE_BUF: usize = 5504;
 /// Import files larger than this are rejected before reading.
 pub const IMPORT_FILE_MAX: u64 = 2048;
 
@@ -496,5 +500,35 @@ mod tests {
         assert!(!script_allowed(ScriptKind::P2shP2wpkh));
         assert!(script_allowed(ScriptKind::P2wpkh));
         assert!(script_allowed(ScriptKind::Generic));
+    }
+
+    // Regression: a fully loaded store (8 wallets, max-length labels/xpubs,
+    // every tracked index marked used) must fit FILE_BUF, or save_store
+    // silently fails. FILE_BUF=4096 was too small for exactly this case.
+    #[test]
+    fn serialize_worst_case_store_fits_file_buf() {
+        let mut store = WalletStore::new();
+        store.hide_xpub = false;
+        for slot in 0..MAX_WALLETS {
+            let wallet = &mut store.wallets[slot];
+            *wallet = Wallet::EMPTY;
+            wallet.label.set_str("12345678901234567890"); // 20 chars, LABEL_BUF max
+            let mut xpub = [b'x'; 120]; // STRING_MAX, longest accepted key string
+            xpub[0] = b'z';
+            wallet.xpub_str.set_bytes(&xpub);
+            wallet.account_display = u32::MAX;
+            wallet.next_index = MAX_INDEX;
+            for index in 0..USED_TRACK_LIMIT {
+                assert!(wallet.set_used(index, true));
+            }
+        }
+        store.count = MAX_WALLETS;
+
+        let mut buf = [0u8; FILE_BUF];
+        let len = store
+            .serialize(&mut buf)
+            .expect("worst-case store must serialize into FILE_BUF");
+        assert!(len > 4096, "worst case ({len} B) no longer exceeds the old 4096 buffer");
+        assert!(len <= FILE_BUF);
     }
 }
