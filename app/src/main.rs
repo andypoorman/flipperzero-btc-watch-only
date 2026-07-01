@@ -1272,7 +1272,9 @@ unsafe fn draw_address_qr(canvas: *mut sys::Canvas, state: &AppState) {
     unsafe {
         let zoomed = state.qr_zoomed;
         if !zoomed {
-            draw_title(canvas, c"Scan to receive".as_ptr());
+            // Titled from the content's perspective: whoever scans this QR
+            // is the SENDER, so "Scan to receive" read backwards to them.
+            draw_title(canvas, c"Receive address".as_ptr());
         }
 
         let buffers = &mut *QR_BUFFERS.0.get();
