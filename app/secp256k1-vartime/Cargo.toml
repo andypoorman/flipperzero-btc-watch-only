@@ -1,11 +1,12 @@
 # In-tree, extraction-ready secp256k1 port used by the Flipper app.
-# publish = false is deliberate: publication has not been authorized, and
-# the repository's license is not yet chosen (attribution lives in this
-# crate's README.md and in the source headers).
+# publish = false is deliberate: crates.io publication has not been decided
+# (issue #8). trezor-crypto attribution lives in this crate's README.md and
+# in the source headers.
 [package]
 name = "secp256k1-vartime"
 version = "0.1.0"
 edition = "2024"
+license = "MIT OR Apache-2.0"
 publish = false
 
 [dev-dependencies]

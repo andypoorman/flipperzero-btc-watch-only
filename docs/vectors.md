@@ -6,7 +6,7 @@ against vectors copied verbatim from the upstream specifications:
 | What | Source | Used in |
 |---|---|---|
 | BIP32 Test Vector 1 public-derivation chains (m/0H -> m/0H/1, m/0H/1/2H -> 2 -> 1000000000) | [BIP-0032](https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki) | `app/src/bip32.rs` |
-| BIP84 account zpub and receive/change addresses (0/0, 0/1, 1/0) | [BIP-0084](https://github.com/bitcoin/bips/blob/master/bip-0084.mediawiki) | `app/src/address.rs`, `app/src/wallet.rs`, samples |
+| BIP84 account zpub, account zprv (negative case: must be rejected), and receive/change addresses (0/0, 0/1, 1/0) | [BIP-0084](https://github.com/bitcoin/bips/blob/master/bip-0084.mediawiki) | `app/src/address.rs`, `app/src/wallet.rs`, samples |
 | Bech32 P2WPKH encoding, mainnet `bc1qw508d...` and testnet `tb1qw508d...` | [BIP-0173](https://github.com/bitcoin/bips/blob/master/bip-0173.mediawiki) | `app/src/bech32.rs`, `app/src/hashes.rs` |
 | SLIP-132 version bytes (xpub/ypub/zpub/tpub/upub/vpub) | [SLIP-0132](https://github.com/satoshilabs/slips/blob/master/slip-0132.md) | `app/src/bip32.rs` |
 | secp256k1 k*G reference points, CKDpub-style c*G + parent vector | independently computed (Python bigints) | `app/secp256k1-vartime/src/curve.rs`, `app/secp256k1-vartime/src/field.rs` |
