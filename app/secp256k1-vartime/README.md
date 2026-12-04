@@ -48,8 +48,8 @@ Port of the [trezor-crypto](https://github.com/trezor/trezor-crypto)
 approach: MIT, (c) 2013 Tomas Dzetkulic & Pavol Rusnak.
 
 This crate is licensed under either of MIT or Apache-2.0 at your option,
-like the containing repository (see `LICENSE-MIT` and `LICENSE-APACHE` at
-the repository root). It stays `publish = false` until a crates.io
+like the containing repository (see `LICENSE-MIT` and `LICENSE-APACHE` in
+this directory; `LICENSE-MIT` carries the trezor-crypto copyright). It stays `publish = false` until a crates.io
 release is decided.
 
 ## Testing

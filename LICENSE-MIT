@@ -1,6 +1,8 @@
 MIT License
 
 Copyright (c) 2026 Andy Poorman
+Copyright (c) 2013 Tomas Dzetkulic, Pavol Rusnak (trezor-crypto; the
+secp256k1 field/point math in app/secp256k1-vartime/ is a port of it)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
