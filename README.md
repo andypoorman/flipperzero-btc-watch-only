@@ -36,9 +36,9 @@ them as text and as QR codes for a sender to scan.
 The remaining on-device checklist lives in [docs/test-notes.md](docs/test-notes.md)
 (the 2026-06-26 hardware session closed most items; the leftovers are listed at
 the bottom of that file and tracked in
-[issue #3](https://github.com/andypoorman/flipperzero-receive-btc/issues/3)).
+[issue #3](https://github.com/andypoorman/flipperzero-btc-watch-only/issues/3)).
 Open work is tracked in
-[GitHub issues](https://github.com/andypoorman/flipperzero-receive-btc/issues).
+[GitHub issues](https://github.com/andypoorman/flipperzero-btc-watch-only/issues).
 The full phase-by-phase record, including verbatim hardware test evidence, is
 archived in [docs/phase-history.md](docs/phase-history.md).
 
@@ -204,7 +204,7 @@ secrets — full scope and warnings in `app/secp256k1-vartime/README.md`.
 - [docs/test-notes.md](docs/test-notes.md) — hardware test plan and recorded session results
 - [docs/phase-history.md](docs/phase-history.md) — how the project got here
 - [docs/vectors.md](docs/vectors.md) — test-vector provenance
-- [GitHub issues](https://github.com/andypoorman/flipperzero-receive-btc/issues) — roadmap and open work
+- [GitHub issues](https://github.com/andypoorman/flipperzero-btc-watch-only/issues) — roadmap and open work
 
 ## Test keys
 
@@ -216,5 +216,15 @@ public BIP84 test key with its expected addresses in
 
 ## License
 
-No license has been chosen yet — deliberately. Until one is, treat the project
-as unlicensed and not ready for redistribution.
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option. The secp256k1 field/point math in `app/secp256k1-vartime/`
+is a port of the [trezor-crypto](https://github.com/trezor/trezor-crypto)
+approach (MIT, (c) 2013 Tomas Dzetkulic & Pavol Rusnak).
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in this work, as defined in the Apache-2.0 license,
+shall be dual licensed as above, without any additional terms or conditions.

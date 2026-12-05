@@ -209,7 +209,9 @@ mod tests {
     // BIP84 account zpub (m/84'/0'/0' for the standard test mnemonic).
     const BIP84_ACCOUNT_ZPUB: &str = "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
 
-    // BIP84 account *private* key. Must always be rejected.
+    // BIP84 account *private* key. Must always be rejected. This is the
+    // published BIP-0084 spec test vector (the well-known "abandon ... about"
+    // test mnemonic), not a real key; provenance in docs/vectors.md.
     const BIP84_ACCOUNT_ZPRV: &str = "zprvAdG4iTXWBoARxkkzNpNh8r6Qag3irQB8PzEMkAFeTRXxHpbF9z4QgEvBRmfvqWvGp42t42nvgGpNgYSJA9iefm1yYNZKEm7z6qUWCroSQnE";
 
     fn parse(s: &str) -> ExtendedPubKey {

@@ -6,8 +6,8 @@ TEMPLATE_REPO ?= https://github.com/flipperzero-rs/flipperzero-template.git
 
 # Named volume keeps the crates.io cache warm across ephemeral containers.
 CARGO_CACHE_VOLUME ?= bitcoin-receive-only-cargo-registry
-DOCKER_RUN = docker run --rm -e USER=codex -v "$(PWD):/workspace" -v "$(CARGO_CACHE_VOLUME):/usr/local/cargo/registry" -w /workspace $(IMAGE_NAME)
-DOCKER_RUN_TTY = docker run --rm -it -e USER=codex -v "$(PWD):/workspace" -v "$(CARGO_CACHE_VOLUME):/usr/local/cargo/registry" -w /workspace $(IMAGE_NAME)
+DOCKER_RUN = docker run --rm -v "$(PWD):/workspace" -v "$(CARGO_CACHE_VOLUME):/usr/local/cargo/registry" -w /workspace $(IMAGE_NAME)
+DOCKER_RUN_TTY = docker run --rm -it -v "$(PWD):/workspace" -v "$(CARGO_CACHE_VOLUME):/usr/local/cargo/registry" -w /workspace $(IMAGE_NAME)
 
 .PHONY: docker-build shell generate build release test
 
