@@ -2,3 +2,7 @@
 .DS_Store
 target/
 *.fap
+
+# Local Claude Code state (CLAUDE.md itself is tracked)
+.claude/settings.local.json
+.claude/worktrees/
