@@ -6,6 +6,17 @@ Bitcoin Receive Only imports an extended public key (`xpub`/`zpub`/`tpub`/`vpub`
 from a file on the SD card, derives BIP84 receive addresses on-device, and shows
 them as text and as QR codes for a sender to scan.
 
+> [!WARNING]
+> **Pre-release and unaudited.** The address derivation is checked against
+> the BIP32/BIP84/BIP173 spec vectors on every build, but the code has not
+> had an independent review and the final on-device sign-off
+> ([issue #3](https://github.com/andypoorman/flipperzero-btc-watch-only/issues/3))
+> is still open. A derivation bug would show you an address you do not
+> control. Before you give anyone an address from this app, import the same
+> xpub into a desktop wallet (Sparrow or Electrum, watch-only) and confirm the
+> first few receive addresses match exactly. Use it at your own risk; the
+> software comes with no warranty (see [License](#license)).
+
 ## What it is — and is not
 
 - It **never** handles seed phrases, mnemonics, private keys, or signing.
@@ -30,7 +41,7 @@ them as text and as QR codes for a sender to scan.
 | Phases | Scope | Status |
 |---|---|---|
 | 0–2 | Environment, QR feasibility, file→text→QR tracer | **Complete**, tested on hardware |
-| 3–9 | Full app: shell, storage, parsing, derivation, addresses, receive flow, hardening | Code complete, vector-tested on host; gated on one remaining consolidated on-device session |
+| 3–9 | Full app: shell, storage, parsing, derivation, addresses, receive flow, hardening | Code complete, vector-tested on host; **not yet signed off on hardware** (one consolidated on-device session remains) |
 | 10 | Optional companion features | Not started |
 
 The remaining on-device checklist lives in [docs/test-notes.md](docs/test-notes.md)
@@ -162,6 +173,8 @@ Apps menu on-device.
 ```text
 .
 ├── README.md
+├── SECURITY.md                  # how to report vulnerabilities privately
+├── LICENSE-MIT / LICENSE-APACHE # dual license
 ├── CLAUDE.md                    # standing rules for AI agent sessions
 ├── Dockerfile / Makefile        # containerized build workflow
 ├── app                          # Cargo workspace
@@ -205,6 +218,7 @@ secrets — full scope and warnings in `app/secp256k1-vartime/README.md`.
 - [docs/phase-history.md](docs/phase-history.md) — how the project got here
 - [docs/vectors.md](docs/vectors.md) — test-vector provenance
 - [GitHub issues](https://github.com/andypoorman/flipperzero-btc-watch-only/issues) — roadmap and open work
+- [SECURITY.md](SECURITY.md) — report security bugs privately, not in issues
 
 ## Test keys
 

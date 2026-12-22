@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Rust dependencies (app crate and the secp256k1-vartime workspace member).
+  # Bumps can change RAM footprint on the Flipper: check `size` on the
+  # release .fap before merging (see CLAUDE.md / README "Footprint").
+  - package-ecosystem: cargo
+    directory: /app
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
