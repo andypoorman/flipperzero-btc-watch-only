@@ -158,12 +158,11 @@ dependencies = [
 
 [[package]]
 name = "flipperzero"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "178c4f456d6c60ec5457cb0e6db6988f266a8b0df0979f0c6dc3505f1eb248d2"
+checksum = "55f0f432bd611e0e618fe0f3da74c447ccb0fe1c805f2782ff1a0c1424a6dc52"
 dependencies = [
  "bitflags",
- "digest",
  "embedded-graphics-core",
  "flipperzero-sys",
  "flipperzero-test",
@@ -175,27 +174,27 @@ dependencies = [
 
 [[package]]
 name = "flipperzero-rt"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3f4f4a4c975a87a0050c03ee5e0dd11aa93a3a1c21f8b793d9e269c2aa3996c"
+checksum = "5b21c050bfd331c2c5f968788b0e2883932a55509c1537e270c60942589085d6"
 dependencies = [
  "flipperzero-sys",
 ]
 
 [[package]]
 name = "flipperzero-sys"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8bd4a7bd40c2f643c34a4b19a9e9ddfd662587a0e6eed10bc7b9e6f0d9aa75db"
+checksum = "bdad07c4f9391459a191981ac554046b65dde8a4780928baba34f5754dd6d573"
 dependencies = [
  "ufmt",
 ]
 
 [[package]]
 name = "flipperzero-test"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c004b6646e0600185a187293e1cb014ece1041ba477fd61f0566c6eac105bad7"
+checksum = "26939905d272fc00f090729346a9fd763ff1451ceecd6f8e1138183cec560db0"
 dependencies = [
  "flipperzero-sys",
  "flipperzero-test-macros",
@@ -204,9 +203,9 @@ dependencies = [
 
 [[package]]
 name = "flipperzero-test-macros"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d426aaeaea1618acb3f9dfe040553e87cc932ec2f6a71ea3ad2174a340dab4d"
+checksum = "cbf774ecf8055a32372e964edd9ac3222e26c843599629ef64d26a4ac305e9f2"
 dependencies = [
  "proc-macro2",
  "quote",
