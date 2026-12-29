@@ -13,7 +13,7 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # rustup reads app/rust-toolchain.toml and installs the pinned
       # nightly plus its listed targets on first use.
       - name: Install pinned toolchain
@@ -34,7 +34,7 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install pinned toolchain
         run: rustup show
       - name: Build release .fap
