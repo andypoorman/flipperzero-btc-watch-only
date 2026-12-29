@@ -142,6 +142,7 @@ make docker-build   # build/rebuild the dev image (pinned nightly baked in)
 make build          # debug build
 make release        # release .fap
 make test           # host-run tests — must pass before any flash
+make size           # release build + RAM budget check (CI runs it too)
 ```
 
 `make test` runs the spec-vector suites (BIP32, BIP84, BIP173, SLIP-132 —
@@ -164,11 +165,14 @@ Apps menu on-device.
 
 ### Footprint
 
-- `.fap` file: 105,776 B; resident RAM: 76,150 B (text+data+bss, measured
-  with `size` on the release `.fap`) plus an 8 KiB app stack.
+- `.fap` file: 105,776 B; resident RAM: 76,178 B (text+data+bss, measured
+  with `llvm-size` on the release `.fap`) plus an 8 KiB app stack.
 - The device's ceiling is roughly 94–103 KB loaded footprint, leaving about
   17 KB of headroom. The `.fap` file size overstates RAM use — always measure
-  with `size` before adding anything.
+  resident size before adding anything.
+- CI fails any change that pushes resident RAM past a 90,000 B budget
+  (`scripts/check-ram-budget.sh`; run it locally with `make size`). That
+  covers dependency bumps too: Dependabot PRs that would not fit show up red.
 
 ## Repository layout
 
@@ -179,6 +183,7 @@ Apps menu on-device.
 ├── LICENSE-MIT / LICENSE-APACHE # dual license
 ├── CLAUDE.md                    # standing rules for AI agent sessions
 ├── Dockerfile / Makefile        # containerized build workflow
+├── scripts/check-ram-budget.sh  # resident-RAM budget check (CI + make size)
 ├── app                          # Cargo workspace
 │   ├── Cargo.toml / Cargo.lock / rust-toolchain.toml
 │   ├── secp256k1-vartime/       # in-repo secp256k1 point math (path dep,

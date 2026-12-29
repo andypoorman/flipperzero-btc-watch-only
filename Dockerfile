@@ -24,7 +24,8 @@ RUN apt-get update \
 RUN curl https://sh.rustup.rs -sSf | sh -s -- -y --profile minimal --default-toolchain none \
     && rustup toolchain install ${RUST_NIGHTLY} --profile minimal \
     && rustup default ${RUST_NIGHTLY} \
-    && rustup target add --toolchain ${RUST_NIGHTLY} ${APP_TARGET}
+    && rustup target add --toolchain ${RUST_NIGHTLY} ${APP_TARGET} \
+    && rustup component add --toolchain ${RUST_NIGHTLY} llvm-tools
 
 WORKDIR /workspace
 

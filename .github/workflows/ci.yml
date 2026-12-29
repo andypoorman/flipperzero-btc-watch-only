@@ -41,3 +41,9 @@ jobs:
         run: cargo build --release
       - name: Confirm artifact
         run: ls -la target/thumbv7em-none-eabihf/release/bitcoin_receive_only.fap
+      # Resident footprint (text+data+bss), not file size, is what has to
+      # fit in the Flipper's RAM. Fails the build past the budget.
+      - name: Check RAM budget
+        run: |
+          rustup component add llvm-tools
+          ../scripts/check-ram-budget.sh target/thumbv7em-none-eabihf/release/bitcoin_receive_only.fap
