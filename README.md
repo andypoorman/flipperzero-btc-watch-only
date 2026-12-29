@@ -4,7 +4,9 @@
 
 Bitcoin Receive Only imports an extended public key (`xpub`/`zpub`/`tpub`/`vpub`)
 from a file on the SD card, derives BIP84 receive addresses on-device, and shows
-them as text and as QR codes for a sender to scan.
+them as text and as QR codes for a sender to scan. 
+
+There are currently other wallets for Flipper zero that generate and/or hold private keys which is less than ideal.
 
 > [!WARNING]
 > **Pre-release and unaudited.** The address derivation is checked against
