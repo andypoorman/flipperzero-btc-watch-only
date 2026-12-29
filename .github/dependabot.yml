@@ -2,12 +2,36 @@ version: 2
 updates:
   # Rust dependencies (app crate and the secp256k1-vartime workspace member).
   # Bumps can change RAM footprint on the Flipper: check `size` on the
-  # release .fap before merging (see CLAUDE.md / README "Footprint").
+  # release .fap before merging (see the README's "Footprint" section).
   - package-ecosystem: cargo
     directory: /app
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    # Crates that must move in lockstep arrive as one PR each.
+    groups:
+      # The flipperzero-rs SDK crates share a version and an API surface.
+      # Device-affecting: needs a RAM measurement and an on-device session.
+      flipperzero-sdk:
+        patterns:
+          - "flipperzero"
+          - "flipperzero-*"
+      # RustCrypto hashes and HMAC share trait crates (digest, crypto-common),
+      # so hmac/sha2/ripemd only compile when bumped together.
+      # Device-affecting: re-run the spec vectors and measure RAM.
+      rustcrypto:
+        patterns:
+          - "sha2"
+          - "hmac"
+          - "ripemd"
+      # Host-only dev-dependencies of the secp256k1-vartime differential
+      # tests; never built for the Flipper.
+      test-oracles:
+        dependency-type: development
+        patterns:
+          - "k256"
+          - "num-bigint"
+          - "num-traits"
 
   - package-ecosystem: github-actions
     directory: /
