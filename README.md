@@ -6,7 +6,7 @@ Bitcoin Receive Only imports an extended public key (`xpub`/`zpub`/`tpub`/`vpub`
 from a file on the SD card, derives BIP84 receive addresses on-device, and shows
 them as text and as QR codes for a sender to scan. 
 
-There are currently other wallets for Flipper zero that generate and/or hold private keys which is less than ideal.
+There are currently other wallets for Flipper zero that generate and/or hold private keys which is less than ideal for obvious reasons.
 
 > [!WARNING]
 > **Pre-release and unaudited.** The address derivation is checked against
@@ -38,16 +38,16 @@ There are currently other wallets for Flipper zero that generate and/or hold pri
   signing, never ask for a private key, never store secret material.
   Agent-facing rules live in [CLAUDE.md](CLAUDE.md).
 
-## Project status (2026-07-01)
+## Project status
 
 | Phases | Scope | Status |
 |---|---|---|
-| 0–2 | Environment, QR feasibility, file→text→QR tracer | **Complete**, tested on hardware |
+| 0–2 | Environment, QR feasibility, file→ text→ QR tracer | **Complete**, tested on hardware |
 | 3–9 | Full app: shell, storage, parsing, derivation, addresses, receive flow, hardening | Code complete, vector-tested on host; **not yet signed off on hardware** (one consolidated on-device session remains) |
 | 10 | Optional companion features | Not started |
 
 The remaining on-device checklist lives in [docs/test-notes.md](docs/test-notes.md)
-(the 2026-06-26 hardware session closed most items; the leftovers are listed at
+(the remaining items are listed at
 the bottom of that file and tracked in
 [issue #3](https://github.com/andypoorman/flipperzero-btc-watch-only/issues/3)).
 Open work is tracked in
