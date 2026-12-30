@@ -11,6 +11,6 @@ publish = false
 
 [dev-dependencies]
 # Independent implementations used ONLY by the host differential tests.
-k256 = { version = "0.13", default-features = false, features = ["arithmetic"] }
+k256 = { version = "0.14", default-features = false, features = ["arithmetic"] }
 num-bigint = "0.5"
 num-traits = "0.2"
