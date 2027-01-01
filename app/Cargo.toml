@@ -27,9 +27,9 @@ test = false
 # generic k256 was either too slow or too big. This app only ever handles
 # public data, so variable-time math is fine.
 secp256k1-vartime = { path = "secp256k1-vartime" }
-sha2 = { version = "0.10", default-features = false }
-ripemd = { version = "0.1", default-features = false }
-hmac = { version = "0.12", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+ripemd = { version = "0.2", default-features = false }
+hmac = { version = "0.13", default-features = false }
 
 [target.'cfg(target_os = "none")'.dependencies]
 flipperzero = { version = "0.17.0" }
